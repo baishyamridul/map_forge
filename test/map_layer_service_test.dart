@@ -100,6 +100,7 @@ void main() {
         sourceLayer: any(named: 'sourceLayer'),
         minzoom: any(named: 'minzoom'),
         maxzoom: any(named: 'maxzoom'),
+        enableInteraction: any(named: 'enableInteraction'),
       ),
     ).thenAnswer((invocation) async {
       addedLayers.add(invocation.positionalArguments[1] as String);
@@ -127,6 +128,7 @@ void main() {
         belowLayerId: any(named: 'belowLayerId'),
         minzoom: any(named: 'minzoom'),
         maxzoom: any(named: 'maxzoom'),
+        enableInteraction: any(named: 'enableInteraction'),
       ),
     ).thenAnswer((invocation) async {
       addedLayers.add(invocation.positionalArguments[1] as String);
@@ -529,5 +531,61 @@ void main() {
       (captured.single as HeatmapLayerProperties).toJson()['heatmap-weight'],
       ["interpolate", ["linear"], ["get", "pop2"], 0, 0, 500000, 1.0],
     );
+  });
+
+  test('forwards tappable as native feature interaction', () async {
+    const hidden = LayerDefinition(
+      id: 'rivers_layer',
+      sourceId: 'rivers',
+      group: 'overlays',
+      feature: 'map',
+      kind: LayerKind.fill,
+      source: VectorUrlSource(url: 'pmtiles://https://tiles.example/r.pmtiles'),
+      sourceLayer: 'river',
+      eager: true,
+      tappable: false,
+    );
+    const tappable = LayerDefinition(
+      id: 'districts_layer',
+      sourceId: 'districts',
+      group: 'overlays',
+      feature: 'map',
+      kind: LayerKind.line,
+      source: GeoJsonSource(data: 'https://x.example/d.geojson'),
+      eager: true,
+    );
+    final service = MapLayerService(
+      FakeCatalog([hidden, tappable]),
+      _silentLogger(),
+    );
+
+    final result = await service.ensureEagerLayers(controller);
+
+    expect(result.failed, isEmpty);
+    verify(
+      () => controller.addFillLayer(
+        'rivers',
+        'rivers_layer',
+        any(),
+        sourceLayer: 'river',
+        belowLayerId: any(named: 'belowLayerId'),
+        minzoom: any(named: 'minzoom'),
+        maxzoom: any(named: 'maxzoom'),
+        filter: any(named: 'filter'),
+        enableInteraction: false,
+      ),
+    ).called(1);
+    verify(
+      () => controller.addLayer(
+        'districts',
+        'districts_layer',
+        any(),
+        sourceLayer: any(named: 'sourceLayer'),
+        belowLayerId: any(named: 'belowLayerId'),
+        minzoom: any(named: 'minzoom'),
+        maxzoom: any(named: 'maxzoom'),
+        enableInteraction: true,
+      ),
+    ).called(1);
   });
 }

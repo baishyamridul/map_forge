@@ -284,6 +284,7 @@ class MapLayerService {
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
+          enableInteraction: def.tappable,
         );
       case LayerKind.circle:
         await controller.addCircleLayer(
@@ -299,6 +300,7 @@ class MapLayerService {
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
+          enableInteraction: def.tappable,
         );
       case LayerKind.symbol:
         await controller.addSymbolLayer(
@@ -320,6 +322,7 @@ class MapLayerService {
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
+          enableInteraction: def.tappable,
         );
       case LayerKind.fill:
         await controller.addFillLayer(
@@ -333,6 +336,7 @@ class MapLayerService {
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
+          enableInteraction: def.tappable,
         );
       case LayerKind.fillExtrusion:
         await controller.addFillExtrusionLayer(
@@ -348,6 +352,7 @@ class MapLayerService {
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
+          enableInteraction: def.tappable,
         );
       case LayerKind.hillshade:
         await controller.addHillshadeLayer(

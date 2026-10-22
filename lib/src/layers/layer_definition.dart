@@ -182,7 +182,9 @@ class LayerDefinition extends Equatable {
   final bool toggleable;
 
   /// Whether taps on this layer open its feature info. `false` layers never
-  /// report taps (e.g. full-map base imagery or noisy fills).
+  /// report taps (e.g. full-map base imagery or noisy fills). The service
+  /// also disables native feature interaction for them, so a skipped layer
+  /// cannot swallow a tap meant for a layer beneath it.
   final bool tappable;
 
   /// Explicit z-order: insert below this layer id when present.
