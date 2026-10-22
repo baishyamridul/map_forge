@@ -38,7 +38,6 @@ class MapView extends StatefulWidget {
 
   const MapView({
     super.key,
-    // this.styleString = "https://api.protomaps.com/styles/v5/dark/en.json?key=73c45a97eddd43fb",
     this.styleString = "https://demotiles.maplibre.org/style.json",
     this.onMapInitialized,
     this.onMapReady,
@@ -93,6 +92,7 @@ class _MapViewState extends State<MapView> {
       tiltGesturesEnabled: true,
       rotateGesturesEnabled: true,
       logoEnabled: false,
+      featureTapsTriggersMapClick: true,
     );
   }
 

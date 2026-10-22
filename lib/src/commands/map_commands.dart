@@ -35,8 +35,7 @@ class ControlChanges extends MapCommand {
   const ControlChanges({this.zoom, this.tilt, this.bearing});
 }
 
-/// Return the camera to its home position. Currently unhandled by the view
-/// and unsent by the Cubit — implement or delete together with its handler.
+/// Return the camera to its home position.
 class ResetCamera extends MapCommand {
   final MapViewState mapViewState;
 

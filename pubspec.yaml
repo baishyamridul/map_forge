@@ -1,6 +1,6 @@
 name: map_forge
-description: "Reusable MapLibre map view component with command-stream camera control."
-version: 0.1.0
+description: "Reusable MapLibre map kit: command-driven view plus data-driven layer pipeline."
+version: 0.3.0
 homepage:
 
 environment:
@@ -16,3 +16,4 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  mocktail: ^1.0.5
