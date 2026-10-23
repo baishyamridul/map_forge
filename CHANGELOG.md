@@ -1,3 +1,10 @@
+## 0.4.1
+
+- `MapTapResult.screenPoint` exposes the tap position in logical pixels
+  relative to the `MapView`, so overlays can anchor themselves to the tap
+  without reverse-projecting the geographic point.
+- Android's physical-pixel tap points are normalized before delivery.
+
 ## 0.4.0
 
 - Catalog-driven tap resolution: `MapLayerService.featureAt` walks tappable

@@ -1,3 +1,5 @@
+import 'dart:math' show Point;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:map_forge/map_forge.dart';
 
@@ -62,10 +64,28 @@ void main() {
   });
 
   group('MapTapResult', () {
-    test('always carries a point, feature is optional', () {
+    test('always carries a point and screen position, feature is optional', () {
       const point = MapPoint(latitude: 1, longitude: 2);
-      expect(const MapTapResult(point: point).feature, isNull);
-      expect(const MapTapResult(point: point).point, point);
+      const result = MapTapResult(point: point, screenPoint: Offset(10, 20));
+      expect(result.feature, isNull);
+      expect(result.point, point);
+      expect(result.screenPoint, const Offset(10, 20));
+    });
+  });
+
+  group('MapView.logicalTapPoint', () {
+    test('keeps logical points unchanged when the scale is 1', () {
+      expect(
+        MapView.logicalTapPoint(const Point(100, 50), scale: 1),
+        const Offset(100, 50),
+      );
+    });
+
+    test('converts Android physical pixels to logical points', () {
+      expect(
+        MapView.logicalTapPoint(const Point(300, 150), scale: 3),
+        const Offset(100, 50),
+      );
     });
   });
 

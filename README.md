@@ -68,13 +68,17 @@ MapView(
   layerService: layers,                  // enables tap resolution
   onMapReady: (controller) => cubit.ensureBaseLayers(controller),
   onMapViewState: (snapshot) => cubit.mapViewStateChanged(snapshot),
-  onTapResolved: (result) => cubit.handleTap(result.point, result.feature),
+  onTapResolved: (result) => cubit.handleTap(result), // + result.screenPoint
 )
 ```
 
 To drive the camera, emit a command, e.g. `ControlChanges(zoom: ...,
 tilt: ..., bearing: ...)`; the view translates it into
 `animateCamera`/`moveCamera` calls internally.
+
+`screenPoint` is in logical pixels relative to the map widget (Android's
+physical pixels are divided by the device pixel ratio), so it can position a
+`Positioned` card over the same view.
 
 Tap resolution honours catalog order: the JSON `layers` array is bottom-to-top
 for drawing, so taps walk it reversed and the topmost tappable hit wins. Hidden

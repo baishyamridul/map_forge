@@ -72,6 +72,14 @@ class MapView extends StatefulWidget {
 
   @override
   State<MapView> createState() => _MapViewState();
+
+  /// Converts a native tap point into logical view coordinates relative to
+  /// this widget's top-left. [scale] is the device pixel ratio on Android and
+  /// 1 elsewhere (see `_MapViewState._tapScale`).
+  @visibleForTesting
+  static Offset logicalTapPoint(Point<double> point, {required double scale}) {
+    return Offset(point.x / scale, point.y / scale);
+  }
 }
 
 class _MapViewState extends State<MapView> {
@@ -119,12 +127,14 @@ class _MapViewState extends State<MapView> {
       latitude: latLng.latitude,
       longitude: latLng.longitude,
     );
+    final scale = _tapScale();
+    final screenPoint = MapView.logicalTapPoint(point, scale: scale);
     final controller = _mapController;
     final service = widget.layerService;
 
     SelectedFeature? feature;
     if (controller != null && service != null) {
-      final tolerance = _tapTolerance();
+      final tolerance = widget.tapTolerance * scale;
       final rect = Rect.fromLTRB(
         point.x - tolerance,
         point.y - tolerance,
@@ -143,15 +153,17 @@ class _MapViewState extends State<MapView> {
     }
 
     if (!mounted) return;
-    onTapResolved(MapTapResult(point: mapPoint, feature: feature));
+    onTapResolved(
+      MapTapResult(point: mapPoint, screenPoint: screenPoint, feature: feature),
+    );
   }
 
-  /// Android's controller reports physical pixels, so the logical tolerance
-  /// is scaled; iOS reports points, where the raw value already applies.
-  double _tapTolerance() {
+  /// Android's controller reports physical pixels, so both the hit tolerance
+  /// and the reported screen point are scaled by the device pixel ratio; iOS
+  /// reports points, where the raw value already applies.
+  double _tapScale() {
     final isAndroid = Theme.of(context).platform == TargetPlatform.android;
-    if (!isAndroid) return widget.tapTolerance;
-    return widget.tapTolerance * MediaQuery.devicePixelRatioOf(context);
+    return isAndroid ? MediaQuery.devicePixelRatioOf(context) : 1.0;
   }
 
   @override
