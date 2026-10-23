@@ -44,8 +44,9 @@ import 'package:map_forge/map_forge.dart';
   for camera moves, `minMaxZoomPreference`, `styleString`, gesture flags;
   `AssetLayerCatalog(catalogPath: ..., bundle: ...)` points at the app's JSON.
 - **Out:** `onMapCreated` (raw controller), `onStyleLoadedCallback` (style
-  ready), `onMapViewState` (camera snapshot), `onMapTap` (raw tap point —
-  forwarded untouched, never interpreted here).
+  ready), `onMapViewState` (camera snapshot), `onTapResolved` (tap point plus
+  the topmost tappable feature, or null), `onMapTap` (raw tap point for
+  callers that resolve features themselves).
 - **Logging:** pass a `MapLogger` (`NoopMapLogger` in tests, app adapts its
   own logger). Catalog data (`catalog.v1.json`) stays in the app.
 
@@ -64,14 +65,19 @@ await layers.ensureGroup(controller, 'overlays', feature: 'map');
 MapView(
   mapViewState: state.mapViewState,
   mapCommand: cubit.mapCommand,          // Stream<MapCommand>
+  layerService: layers,                  // enables tap resolution
   onMapReady: (controller) => cubit.ensureBaseLayers(controller),
   onMapViewState: (snapshot) => cubit.mapViewStateChanged(snapshot),
-  onMapTap: (point, _) => cubit.handleMapTap(mapController, point),
+  onTapResolved: (result) => cubit.handleTap(result.point, result.feature),
 )
 ```
 
 To drive the camera, emit a command, e.g. `ControlChanges(zoom: ...,
 tilt: ..., bearing: ...)`; the view translates it into
-`animateCamera`/`moveCamera` calls internally. To resolve taps, query
-`controller.queryRenderedFeatures` in the owning feature's cubit — never
-inside this component.
+`animateCamera`/`moveCamera` calls internally.
+
+Tap resolution honours catalog order: the JSON `layers` array is bottom-to-top
+for drawing, so taps walk it reversed and the topmost tappable hit wins. Hidden
+layers render nothing and are skipped; `tappable: false` layers are never
+queried. Layers created at runtime (fetched GeoJSON markers) register through
+`MapLayerService.registerRuntimeLayers` and are tapped before catalog layers.

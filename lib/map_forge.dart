@@ -16,6 +16,7 @@ export 'src/layers/map_layer_service.dart';
 export 'src/logging/map_logger.dart';
 export 'src/models/map_bounding_box.dart';
 export 'src/models/map_point.dart';
+export 'src/models/map_tap_result.dart';
 export 'src/models/selected_feature.dart';
 export 'src/state/map_view_state.dart';
 export 'src/view/map_view.dart';

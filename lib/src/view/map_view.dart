@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:math' show Point;
 
 import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../commands/map_commands.dart';
+import '../layers/map_layer_service.dart';
 import '../models/map_point.dart';
+import '../models/map_tap_result.dart';
+import '../models/selected_feature.dart';
 import '../state/map_view_state.dart';
 
 typedef OnMapInitialized = void Function(MapLibreMapController controller);
@@ -12,10 +16,10 @@ typedef OnMapInitialized = void Function(MapLibreMapController controller);
 /// Raw MapLibre view: owns the native controller, translates the inbound
 /// [MapCommand] stream into camera moves, and reports camera state outward.
 ///
-/// The component handles no user actions itself: taps, style readiness, and
-/// camera snapshots are forwarded verbatim through callbacks, and all
-/// interpretation (feature resolution, selection state, layer setup) belongs
-/// to the owning feature's Cubit.
+/// Taps can be forwarded raw ([MapView.onMapTap]) or resolved into the
+/// topmost tappable feature ([MapView.onTapResolved]). Selection state, mode
+/// routing, and layer setup still belong to the owning feature's Cubit; this
+/// widget only resolves geometry.
 ///
 /// Layer setup lives in [MapLayerService] (driven by the screen Cubit), not
 /// here — this widget only forwards `onMapReady` once the style loads.
@@ -31,10 +35,24 @@ class MapView extends StatefulWidget {
 
   final OnMapInitialized? onMapReady;
 
-  /// Raw tap events, forwarded untouched. The parent resolves taps into
-  /// features (see `MapScreenCubit.handleMapTap`); the component never
-  /// queries rendered features itself.
+  /// Raw tap events, forwarded untouched when [onTapResolved] is not set.
+  /// Ignored otherwise so a tap is never handled twice.
   final OnMapClickCallback? onMapTap;
+
+  /// Performs tap resolution. Required for [onTapResolved]; when absent the
+  /// widget forwards raw taps through [onMapTap].
+  final MapLayerService? layerService;
+
+  /// Resolved tap callback: always carries the tap coordinates, plus the
+  /// topmost tappable feature (or null when the tap hit nothing).
+  ///
+  /// Resolution is asynchronous but strictly ordered: taps are delivered in
+  /// the order they occurred. Takes precedence over [onMapTap].
+  final ValueChanged<MapTapResult>? onTapResolved;
+
+  /// Tap hit radius in logical pixels. Scaled by the device pixel ratio on
+  /// Android, whose controller reports physical pixels; iOS reports points.
+  final double tapTolerance;
 
   const MapView({
     super.key,
@@ -47,6 +65,9 @@ class MapView extends StatefulWidget {
     this.minZoom = 4.0,
     this.maxZoom = 22.0,
     this.onMapTap,
+    this.layerService,
+    this.onTapResolved,
+    this.tapTolerance = 10.0,
   });
 
   @override
@@ -57,6 +78,10 @@ class _MapViewState extends State<MapView> {
   MapLibreMapController? _mapController;
 
   StreamSubscription<MapCommand>? _mapCommand;
+
+  /// Resolutions run in tap order: a slow query delays later taps instead of
+  /// dropping them, so a fast measure sequence keeps every point.
+  Future<void> _tapQueue = Future.value();
 
   @override
   void initState() {
@@ -70,6 +95,65 @@ class _MapViewState extends State<MapView> {
     super.dispose();
   }
 
+  /// Resolves a tap into the topmost tappable feature. Without a resolver the
+  /// raw event is forwarded unchanged. The tap itself is always delivered —
+  /// a null [MapTapResult.feature] only means the map was empty.
+  Future<void> _handleTap(Point<double> point, LatLng latLng) {
+    final onTapResolved = widget.onTapResolved;
+    if (onTapResolved == null) {
+      widget.onMapTap?.call(point, latLng);
+      return Future.value();
+    }
+    _tapQueue = _tapQueue
+        .then((_) => _resolveTap(point, latLng, onTapResolved))
+        .catchError((_) {});
+    return _tapQueue;
+  }
+
+  Future<void> _resolveTap(
+    Point<double> point,
+    LatLng latLng,
+    ValueChanged<MapTapResult> onTapResolved,
+  ) async {
+    final mapPoint = MapPoint(
+      latitude: latLng.latitude,
+      longitude: latLng.longitude,
+    );
+    final controller = _mapController;
+    final service = widget.layerService;
+
+    SelectedFeature? feature;
+    if (controller != null && service != null) {
+      final tolerance = _tapTolerance();
+      final rect = Rect.fromLTRB(
+        point.x - tolerance,
+        point.y - tolerance,
+        point.x + tolerance,
+        point.y + tolerance,
+      );
+      try {
+        feature = await service.featureAt(
+          controller,
+          point: mapPoint,
+          rect: rect,
+        );
+      } catch (_) {
+        // Resolution must never swallow the tap itself.
+      }
+    }
+
+    if (!mounted) return;
+    onTapResolved(MapTapResult(point: mapPoint, feature: feature));
+  }
+
+  /// Android's controller reports physical pixels, so the logical tolerance
+  /// is scaled; iOS reports points, where the raw value already applies.
+  double _tapTolerance() {
+    final isAndroid = Theme.of(context).platform == TargetPlatform.android;
+    if (!isAndroid) return widget.tapTolerance;
+    return widget.tapTolerance * MediaQuery.devicePixelRatioOf(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     return MapLibreMap(
@@ -79,7 +163,10 @@ class _MapViewState extends State<MapView> {
         widget.onMapInitialized?.call(controller);
       },
       onStyleLoadedCallback: _onStyleLoaded,
-      minMaxZoomPreference: MinMaxZoomPreference(widget.minZoom, widget.maxZoom),
+      minMaxZoomPreference: MinMaxZoomPreference(
+        widget.minZoom,
+        widget.maxZoom,
+      ),
       initialCameraPosition: CameraPosition(
         target: widget.mapViewState.center.latLng,
         zoom: widget.mapViewState.zoom,
@@ -87,7 +174,7 @@ class _MapViewState extends State<MapView> {
         bearing: widget.mapViewState.bearing,
       ),
       onCameraIdle: _onCameraChanged,
-      onMapClick: widget.onMapTap,
+      onMapClick: _handleTap,
       trackCameraPosition: true,
       tiltGesturesEnabled: true,
       rotateGesturesEnabled: true,
@@ -112,7 +199,9 @@ class _MapViewState extends State<MapView> {
               zoom: mapCommand.zoom,
               tilt: mapCommand.tilt ?? controller.cameraPosition?.tilt ?? 0.0,
               bearing:
-                  mapCommand.bearing ?? controller.cameraPosition?.bearing ?? 0.0,
+                  mapCommand.bearing ??
+                  controller.cameraPosition?.bearing ??
+                  0.0,
             ),
           ),
         );
@@ -127,22 +216,35 @@ class _MapViewState extends State<MapView> {
         await controller.animateCamera(
           CameraUpdate.newCameraPosition(
             CameraPosition(
-              target: _mapController?.cameraPosition?.target ?? widget.mapViewState.center.latLng,
-              tilt: mapCommand.tilt ?? _mapController?.cameraPosition?.tilt ?? widget.mapViewState.tilt,
-              zoom: mapCommand.zoom ?? _mapController?.cameraPosition?.zoom ?? widget.mapViewState.zoom,
-              bearing: mapCommand.bearing ?? _mapController?.cameraPosition?.bearing ?? widget.mapViewState.bearing,
+              target:
+                  _mapController?.cameraPosition?.target ??
+                  widget.mapViewState.center.latLng,
+              tilt:
+                  mapCommand.tilt ??
+                  _mapController?.cameraPosition?.tilt ??
+                  widget.mapViewState.tilt,
+              zoom:
+                  mapCommand.zoom ??
+                  _mapController?.cameraPosition?.zoom ??
+                  widget.mapViewState.zoom,
+              bearing:
+                  mapCommand.bearing ??
+                  _mapController?.cameraPosition?.bearing ??
+                  widget.mapViewState.bearing,
             ),
           ),
         );
       case ResetCamera():
-        await controller.moveCamera(CameraUpdate.newCameraPosition(
-          CameraPosition(
-            target: mapCommand.mapViewState.center.latLng,
-            tilt: mapCommand.mapViewState.tilt,
-            zoom: mapCommand.mapViewState.zoom,
-            bearing: mapCommand.mapViewState.bearing
-          )
-        ));
+        await controller.moveCamera(
+          CameraUpdate.newCameraPosition(
+            CameraPosition(
+              target: mapCommand.mapViewState.center.latLng,
+              tilt: mapCommand.mapViewState.tilt,
+              zoom: mapCommand.mapViewState.zoom,
+              bearing: mapCommand.mapViewState.bearing,
+            ),
+          ),
+        );
         break;
     }
   }

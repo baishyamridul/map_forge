@@ -28,15 +28,44 @@ void main() {
   });
 
   group('SelectedFeature', () {
-    test('title prefers name-like properties, falls back to layer', () {
+    const point = MapPoint(latitude: 25.6, longitude: 94.1);
+
+    test('title prefers name-like properties, falls back to layer label', () {
       expect(
         const SelectedFeature(
           layerId: 'villages_layer',
-          properties: {'Vill_Name': 'Akahuto'},
+          layerLabel: 'Villages',
+          point: point,
+          properties: {'name': 'Akahuto'},
         ).title,
         'Akahuto',
       );
-      expect(const SelectedFeature(layerId: 'nh_layer').title, 'nh_layer');
+      expect(
+        const SelectedFeature(
+          layerId: 'villages_layer',
+          layerLabel: 'Villages',
+          point: point,
+          properties: {'Vill_Name': 'Akahuto'},
+        ).title,
+        'Villages',
+      );
+      expect(
+        const SelectedFeature(layerId: 'nh_layer', point: point).displayLabel,
+        'nh_layer',
+      );
+    });
+
+    test('carries the tap coordinates', () {
+      const feature = SelectedFeature(layerId: 'nh_layer', point: point);
+      expect(feature.point, point);
+    });
+  });
+
+  group('MapTapResult', () {
+    test('always carries a point, feature is optional', () {
+      const point = MapPoint(latitude: 1, longitude: 2);
+      expect(const MapTapResult(point: point).feature, isNull);
+      expect(const MapTapResult(point: point).point, point);
     });
   });
 

@@ -80,6 +80,11 @@ class GeoJsonSource extends LayerSource {
 }
 
 /// One map layer: where its data comes from, how it paints, when it loads.
+///
+/// Catalog order is meaningful: layers are parsed and applied in array order,
+/// which is bottom-to-top for rendering. Tap resolution walks the same order
+/// reversed (top-first), so a peak declared after a village wins a tap that
+/// lands inside both. Declare layers in the order they should stack.
 class LayerDefinition extends Equatable {
   const LayerDefinition({
     required this.id,
@@ -185,6 +190,9 @@ class LayerDefinition extends Equatable {
   /// report taps (e.g. full-map base imagery or noisy fills). The service
   /// also disables native feature interaction for them, so a skipped layer
   /// cannot swallow a tap meant for a layer beneath it.
+  ///
+  /// Visibility (not opacity) controls tap eligibility: a hidden layer is not
+  /// rendered and therefore never hit, while an `opacity: 0` layer still is.
   final bool tappable;
 
   /// Explicit z-order: insert below this layer id when present.
@@ -273,9 +281,12 @@ class LayerDefinition extends Equatable {
   /// Sourceless kinds skip the source step entirely.
   bool get needsSource => source != null;
 
-  /// Copy with overridden paint. Used by opacity updates, which re-add the
-  /// layer since the plugin exposes no paint setters.
+  /// Copy with overridden paint and/or source. Used by opacity updates, which
+  /// re-add the layer since the plugin exposes no paint setters, and by
+  /// runtime layers whose GeoJSON payload changes between renders.
   LayerDefinition copyWith({
+    LayerSource? source,
+    bool? visible,
     double? lineOpacity,
     double? circleOpacity,
     double? rasterOpacity,
@@ -296,9 +307,9 @@ class LayerDefinition extends Equatable {
       group: group,
       feature: feature,
       kind: kind,
-      source: source,
+      source: source ?? this.source,
       eager: eager,
-      visible: visible,
+      visible: visible ?? this.visible,
       label: label,
       toggleable: toggleable,
       tappable: tappable,

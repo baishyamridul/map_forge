@@ -1,10 +1,9 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:map_forge/map_forge.dart';
-
-
-
 
 class MockMapController extends Mock implements MapLibreMapController {}
 
@@ -43,6 +42,7 @@ const _line = LayerDefinition(
 
 void main() {
   setUpAll(() {
+    registerFallbackValue(Rect.zero);
     registerFallbackValue(
       const RasterSourceProperties(tiles: ['https://x.example']),
     );
@@ -299,22 +299,28 @@ void main() {
         .called(1);
   });
 
-  test('ensureLayer heals one missing layer without touching siblings', () async {
-    const circle = LayerDefinition(
-      id: 'villages_layer',
-      sourceId: 'villages_source',
-      group: 'overlays',
-      feature: 'map',
-      kind: LayerKind.circle,
-      source: GeoJsonSource(data: 'https://tiles.example/v.geojson'),
-    );
-    final service = MapLayerService(FakeCatalog([_raster, circle]), _silentLogger());
+  test(
+    'ensureLayer heals one missing layer without touching siblings',
+    () async {
+      const circle = LayerDefinition(
+        id: 'villages_layer',
+        sourceId: 'villages_source',
+        group: 'overlays',
+        feature: 'map',
+        kind: LayerKind.circle,
+        source: GeoJsonSource(data: 'https://tiles.example/v.geojson'),
+      );
+      final service = MapLayerService(
+        FakeCatalog([_raster, circle]),
+        _silentLogger(),
+      );
 
-    await service.ensureLayer(controller, circle);
+      await service.ensureLayer(controller, circle);
 
-    verify(() => controller.addSource('villages_source', any())).called(1);
-    verifyNever(() => controller.addSource('satellite_source', any()));
-  });
+      verify(() => controller.addSource('villages_source', any())).called(1);
+      verifyNever(() => controller.addSource('satellite_source', any()));
+    },
+  );
 
   test('concurrent ensures serialize instead of double-adding', () async {
     final service = MapLayerService(FakeCatalog([_raster]), _silentLogger());
@@ -529,7 +535,15 @@ void main() {
     ).captured;
     expect(
       (captured.single as HeatmapLayerProperties).toJson()['heatmap-weight'],
-      ["interpolate", ["linear"], ["get", "pop2"], 0, 0, 500000, 1.0],
+      [
+        "interpolate",
+        ["linear"],
+        ["get", "pop2"],
+        0,
+        0,
+        500000,
+        1.0,
+      ],
     );
   });
 
@@ -587,5 +601,205 @@ void main() {
         enableInteraction: true,
       ),
     ).called(1);
+  });
+
+  group('tap resolution', () {
+    const point = MapPoint(latitude: 25.6, longitude: 94.1);
+    const rect = Rect.fromLTRB(90, 90, 110, 110);
+
+    const villages = LayerDefinition(
+      id: 'villages_layer',
+      sourceId: 'villages',
+      group: 'overlays',
+      feature: 'map',
+      kind: LayerKind.fill,
+      label: 'Villages',
+      source: GeoJsonSource(data: 'https://x.example/v.geojson'),
+    );
+    const offices = LayerDefinition(
+      id: 'offices_circles',
+      sourceId: 'offices',
+      group: 'overlays',
+      feature: 'map',
+      kind: LayerKind.circle,
+      label: 'Offices',
+      source: GeoJsonSource(data: 'https://x.example/o.geojson'),
+    );
+    const peaks = LayerDefinition(
+      id: 'peaks_layer',
+      sourceId: 'peaks',
+      group: 'overlays',
+      feature: 'map',
+      kind: LayerKind.symbol,
+      label: 'Mountain Peaks',
+      source: GeoJsonSource(data: 'https://x.example/p.geojson'),
+    );
+
+    /// Answers queries for [hits] only; every other layer is empty.
+    void stubHits(Map<String, List<Map<String, dynamic>>> hits) {
+      when(() => controller.queryRenderedFeaturesInRect(any(), any(), any()))
+          .thenAnswer((invocation) async {
+            final ids = invocation.positionalArguments[1] as List<String>;
+            return hits[ids.single] ?? const [];
+          });
+    }
+
+    test('catalog order is reversed: the topmost layer wins a tap', () async {
+      addedLayers.addAll(['villages_layer', 'offices_circles', 'peaks_layer']);
+      final service = MapLayerService(
+        FakeCatalog(const [villages, offices, peaks]),
+        _silentLogger(),
+      );
+      stubHits({
+        'peaks_layer': [
+          {
+            'properties': {'name': 'Saramaati'},
+          },
+        ],
+      });
+
+      final hit = await service.featureAt(controller, point: point, rect: rect);
+
+      expect(hit?.layerId, 'peaks_layer');
+      expect(hit?.layerLabel, 'Mountain Peaks');
+      expect(hit?.properties, {'name': 'Saramaati'});
+      expect(hit?.point, point);
+      verify(
+        () =>
+            controller.queryRenderedFeaturesInRect(rect, ['peaks_layer'], null),
+      ).called(1);
+      verifyNever(
+        () => controller.queryRenderedFeaturesInRect(any(), [
+          'offices_circles',
+        ], any()),
+      );
+      verifyNever(
+        () => controller.queryRenderedFeaturesInRect(any(), [
+          'villages_layer',
+        ], any()),
+      );
+    });
+
+    test('falls through to the next layer when the top one misses', () async {
+      addedLayers.addAll(['villages_layer', 'offices_circles', 'peaks_layer']);
+      final service = MapLayerService(
+        FakeCatalog(const [villages, offices, peaks]),
+        _silentLogger(),
+      );
+      stubHits({
+        'offices_circles': [
+          {
+            'properties': {'title': 'Kohima Office'},
+          },
+        ],
+      });
+
+      final hit = await service.featureAt(controller, point: point, rect: rect);
+
+      expect(hit?.layerId, 'offices_circles');
+      expect(hit?.properties, {'title': 'Kohima Office'});
+    });
+
+    test('hidden or absent layers are skipped', () async {
+      // Peak exists in the style but is hidden (renders nothing); the office
+      // layer is absent entirely. Only the village can answer.
+      addedLayers.addAll(['villages_layer', 'peaks_layer']);
+      final service = MapLayerService(
+        FakeCatalog(const [villages, offices, peaks]),
+        _silentLogger(),
+      );
+      stubHits({
+        'villages_layer': [
+          {
+            'properties': {'name': 'Akahuto'},
+          },
+        ],
+      });
+
+      final hit = await service.featureAt(controller, point: point, rect: rect);
+
+      expect(hit?.layerId, 'villages_layer');
+      verifyNever(
+        () => controller.queryRenderedFeaturesInRect(any(), [
+          'offices_circles',
+        ], any()),
+      );
+    });
+
+    test('a failing query falls through instead of dropping the tap', () async {
+      addedLayers.addAll(['villages_layer', 'offices_circles', 'peaks_layer']);
+      final service = MapLayerService(
+        FakeCatalog(const [villages, offices, peaks]),
+        _silentLogger(),
+      );
+      when(() => controller.queryRenderedFeaturesInRect(any(), any(), any()))
+          .thenAnswer((invocation) async {
+            final ids = invocation.positionalArguments[1] as List<String>;
+            if (ids.single == 'peaks_layer') throw Exception('encode failed');
+            if (ids.single == 'offices_circles') {
+              return [
+                {
+                  'properties': {'name': 'Kohima Office'},
+                },
+              ];
+            }
+            return const [];
+          });
+
+      final hit = await service.featureAt(controller, point: point, rect: rect);
+
+      expect(hit?.layerId, 'offices_circles');
+    });
+
+    test('runtime layers outrank catalog layers', () async {
+      addedLayers.addAll(['villages_layer', 'offices_circles']);
+      final service = MapLayerService(
+        FakeCatalog(const [villages]),
+        _silentLogger(),
+      )..registerRuntimeLayers(const [offices]);
+      stubHits({
+        'offices_circles': [
+          {
+            'properties': {'name': 'Kohima Office'},
+          },
+        ],
+        'villages_layer': [
+          {
+            'properties': {'name': 'Akahuto'},
+          },
+        ],
+      });
+
+      final hit = await service.featureAt(controller, point: point, rect: rect);
+
+      expect(hit?.layerId, 'offices_circles');
+    });
+
+    test('non-tappable layers are never queried', () async {
+      const roads = LayerDefinition(
+        id: 'roads_layer',
+        sourceId: 'roads',
+        group: 'overlays',
+        feature: 'map',
+        kind: LayerKind.line,
+        source: GeoJsonSource(data: 'https://x.example/r.geojson'),
+        tappable: false,
+      );
+      addedLayers.addAll(['roads_layer', 'villages_layer']);
+      final service = MapLayerService(
+        FakeCatalog(const [roads, villages]),
+        _silentLogger(),
+      );
+      stubHits({});
+
+      final hit = await service.featureAt(controller, point: point, rect: rect);
+
+      expect(hit, isNull);
+      verifyNever(
+        () => controller.queryRenderedFeaturesInRect(any(), [
+          'roads_layer',
+        ], any()),
+      );
+    });
   });
 }

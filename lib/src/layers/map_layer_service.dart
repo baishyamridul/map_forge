@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../logging/map_logger.dart';
+import '../models/map_point.dart';
+import '../models/selected_feature.dart';
 import 'layer_catalog.dart';
 import 'layer_definition.dart';
 
@@ -21,6 +23,11 @@ class MapLayerService {
 
   final LayerCatalog _catalog;
   final MapLogger _logger;
+
+  /// Runtime layer definitions (created by the owning app, not the catalog),
+  /// keyed by id. Insertion order is bottom-to-top.
+  final Map<String, LayerDefinition> _runtimeLayers = {};
+  final List<String> _runtimeLayerOrder = [];
 
   /// Serial gate for every mutating operation. Errors never break the chain.
   Future<void> _gate = Future.value();
@@ -84,6 +91,91 @@ class MapLayerService {
     return _serialize(() => controller.setLayerVisibility(layerId, visible));
   }
 
+  /// Registers layer definitions the owning app creates at runtime (e.g.
+  /// offices fetched from an API), so tap resolution can order and label
+  /// them. Registration is idempotent by id and keeps the original position,
+  /// while the latest definition wins for label/tappable data.
+  ///
+  /// Register in bottom-to-top order: runtime layers are tapped before
+  /// catalog layers because they render on top of them.
+  void registerRuntimeLayers(Iterable<LayerDefinition> defs) {
+    for (final def in defs) {
+      if (!_runtimeLayers.containsKey(def.id)) {
+        _runtimeLayerOrder.add(def.id);
+      }
+      _runtimeLayers[def.id] = def;
+    }
+  }
+
+  /// Tappable layers in hit-test order: top-first, i.e. the reverse of the
+  /// declared stack. Runtime layers come first (they render above the
+  /// catalog), followed by catalog layers, each group bottom-to-top order
+  /// reversed.
+  Future<List<LayerDefinition>> tappableLayers() async {
+    final catalog = (await _catalog.load()).where((d) => d.tappable).toList();
+    return [
+      for (final id in _runtimeLayerOrder.reversed)
+        if (_runtimeLayers[id]!.tappable) _runtimeLayers[id]!,
+      for (final def in catalog.reversed) def,
+    ];
+  }
+
+  /// Resolves the topmost tappable, rendered feature inside [rect], or null.
+  ///
+  /// Layers are queried one at a time: `queryRenderedFeaturesInRect` returns
+  /// plain GeoJSON features with no layer id, so a combined query could not
+  /// be attributed. Hidden layers return no features natively, so visibility
+  /// needs no special handling here. A failed query (e.g. an unencodable
+  /// feature on iOS) falls through to the next layer instead of dropping the
+  /// tap.
+  Future<SelectedFeature?> featureAt(
+    MapLibreMapController controller, {
+    required MapPoint point,
+    required Rect rect,
+  }) async {
+    final candidates = await tappableLayers();
+    if (candidates.isEmpty) return null;
+
+    Set<String>? present;
+    try {
+      present = (await controller.getLayerIds()).cast<String>().toSet();
+    } catch (_) {
+      present = null;
+    }
+
+    for (final def in candidates) {
+      if (present != null && !present.contains(def.id)) continue;
+      try {
+        final features = await controller.queryRenderedFeaturesInRect(rect, [
+          def.id,
+        ], null);
+        if (features.isEmpty) continue;
+        final feature = features.first;
+        if (feature is! Map) continue;
+        return SelectedFeature(
+          layerId: def.id,
+          layerLabel: def.label,
+          point: point,
+          properties: _stringProperties(feature['properties']),
+        );
+      } catch (_) {
+        // Layer absent or feature unencodable: try the next one.
+      }
+    }
+    return null;
+  }
+
+  Map<String, String> _stringProperties(dynamic raw) {
+    if (raw is! Map) return const {};
+    final out = <String, String>{};
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value == null) continue;
+      out['${entry.key}'] = '$value';
+    }
+    return out;
+  }
+
   /// Ensures exactly one definition exists natively (source + layer + images
   /// + initial visibility). Used by toggles to heal layers lost to style
   /// reloads or failed repaints before flipping visibility — without it, a
@@ -110,10 +202,7 @@ class MapLayerService {
       if (source != null) {
         final sources = await controller.getSourceIds();
         if (!sources.contains(def.sourceId)) {
-          await controller.addSource(
-            def.sourceId,
-            _sourceProperties(source),
-          );
+          await controller.addSource(def.sourceId, _sourceProperties(source));
         }
       }
       await _ensureImages(controller, def);
@@ -265,8 +354,7 @@ class MapLayerService {
         await controller.addRasterLayer(
           def.sourceId,
           def.id,
-          RasterLayerProperties(
-              rasterOpacity: def.rasterOpacity ?? 1.0),
+          RasterLayerProperties(rasterOpacity: def.rasterOpacity ?? 1.0),
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
@@ -507,8 +595,4 @@ class MapLayerService {
       }
     });
   }
-  
-  
-  
-  
 }
