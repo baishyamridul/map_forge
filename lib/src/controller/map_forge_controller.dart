@@ -118,6 +118,13 @@ class MapForgeController extends ChangeNotifier {
     return null;
   }
 
+  /// Unbinds from the native map. Layers already on the map are left
+  /// untouched; a later [attach] re-ensures them. Called by `MapForgeView`
+  /// when its controller is swapped or the view goes away.
+  void detach() {
+    _native = null;
+  }
+
   /// Loads the catalog once, resolves this screen's config, and seeds
   /// visibility/opacity state. Safe to call repeatedly.
   Future<void> load() {

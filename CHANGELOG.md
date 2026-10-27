@@ -21,7 +21,9 @@
   `dispose` stop runtime layers leaking across screens.
 - **Lifecycle fix.** `MapView.didUpdateWidget` re-subscribes to a swapped
   command stream, applies style changes, and syncs camera snapshots without
-  feedback loops.
+  feedback loops. `MapForgeView` detaches the old controller and recreates the
+  native map when its controller is swapped, so the new screen attaches
+  cleanly.
 - **Catalog authoring.** Opt-in `strictKeys` rejects unknown
   layer/paint/source/screen keys; camera numbers now fail loudly instead of
   silently defaulting. `LayerDefinition.copyWith` covers line/circle/symbol/

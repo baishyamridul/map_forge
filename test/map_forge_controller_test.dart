@@ -313,6 +313,20 @@ void main() {
     expect(map.lastError, isNull);
   });
 
+  test('detach stops native updates until the next attach', () async {
+    final map = controller(screen: _schoolScreen());
+    await map.attach(native);
+
+    map.detach();
+    expect(map.isAttached, isFalse);
+
+    await map.setLayerOpacity('base', 0.5);
+
+    // Intent is still recorded for the next attach, but nothing native ran.
+    expect(map.opacityOf('base'), 0.5);
+    verifyNever(() => native.setLayerProperties(any(), any()));
+  });
+
   test('cameraChanged updates state and notifies listeners', () {
     final map = controller(screen: _schoolScreen());
     var notified = 0;

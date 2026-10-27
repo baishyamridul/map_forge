@@ -73,6 +73,7 @@ class _MapForgeViewState extends State<MapForgeView> {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller.removeListener(_onControllerChanged);
+      oldWidget.controller.detach();
       _camera = widget.controller.state;
       widget.controller.addListener(_onControllerChanged);
     }
@@ -81,6 +82,7 @@ class _MapForgeViewState extends State<MapForgeView> {
   @override
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
+    widget.controller.detach();
     super.dispose();
   }
 
@@ -100,6 +102,10 @@ class _MapForgeViewState extends State<MapForgeView> {
     return Stack(
       children: [
         MapView(
+          // A new controller means a new native map: recreating the platform
+          // view guarantees onMapReady fires and the new controller attaches
+          // instead of inheriting the previous screen's layers.
+          key: ObjectKey(controller),
           styleString: widget.styleString,
           mapViewState: _camera,
           mapCommand: controller.commands,
