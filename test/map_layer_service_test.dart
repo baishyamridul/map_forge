@@ -244,6 +244,21 @@ void main() {
     expect(result.failed, ['nh_layer']);
   });
 
+  test('records the failure cause per layer', () async {
+    when(() => controller.addSource('nh', any()))
+        .thenThrow(Exception('offline tile host'));
+    final service = MapLayerService(
+      FakeCatalog([_raster, _line]),
+      _silentLogger(),
+    );
+
+    final result = await service.ensureGroup(controller, 'overlays');
+
+    expect(result.errorFor('nh_layer'), isA<Exception>());
+    expect('${result.errorFor('nh_layer')}', contains('offline tile host'));
+    expect(result.errorFor('satellite_layer'), isNull);
+  });
+
   test('ensureGroup only runs the requested group', () async {
     final service = MapLayerService(
       FakeCatalog([_raster, _line]),
@@ -256,7 +271,44 @@ void main() {
     verifyNever(() => controller.addSource('nh', any()));
   });
 
-  test('updateOpacity re-adds the layer with new paint', () async {
+  test('updateOpacity repaints via the paint setter, no re-add', () async {
+    LayerProperties? applied;
+    when(() => controller.setLayerProperties('villages_layer', captureAny()))
+        .thenAnswer((invocation) async {
+          applied = invocation.positionalArguments[1] as LayerProperties;
+        });
+    const circle = LayerDefinition(
+      id: 'villages_layer',
+      sourceId: 'villages_source',
+      group: 'overlays',
+      feature: 'map',
+      kind: LayerKind.circle,
+      source: GeoJsonSource(data: 'https://tiles.example/v.geojson'),
+    );
+    final service = MapLayerService(FakeCatalog([circle]), _silentLogger());
+
+    await service.updateOpacity(controller, circle, 0.4, visible: false);
+
+    expect(applied, isA<CircleLayerProperties>());
+    expect((applied! as CircleLayerProperties).toJson()['circle-opacity'], 0.4);
+    verifyNever(() => controller.removeLayer(any()));
+    verifyNever(
+      () => controller.addCircleLayer(
+        any(),
+        any(),
+        any(),
+        belowLayerId: any(named: 'belowLayerId'),
+        minzoom: any(named: 'minzoom'),
+        maxzoom: any(named: 'maxzoom'),
+      ),
+    );
+    verify(() => controller.setLayerVisibility('villages_layer', false))
+        .called(1);
+  });
+
+  test('paint-setter failures fall back to re-adding the layer', () async {
+    when(() => controller.setLayerProperties(any(), any()))
+        .thenThrow(Exception('unsupported'));
     when(() => controller.removeLayer(any())).thenAnswer((_) async {});
     when(
       () => controller.addCircleLayer(
@@ -278,25 +330,19 @@ void main() {
     );
     final service = MapLayerService(FakeCatalog([circle]), _silentLogger());
 
-    await service.updateOpacity(controller, circle, 0.4, visible: false);
+    await service.updateOpacity(controller, circle, 0.4);
 
     verify(() => controller.removeLayer('villages_layer')).called(1);
-    final captured = verify(
+    verify(
       () => controller.addCircleLayer(
-        'villages_source',
-        'villages_layer',
-        captureAny(),
+        any(),
+        any(),
+        any(),
         belowLayerId: any(named: 'belowLayerId'),
         minzoom: any(named: 'minzoom'),
         maxzoom: any(named: 'maxzoom'),
       ),
-    ).captured;
-    expect(
-      (captured.single as CircleLayerProperties).toJson()['circle-opacity'],
-      0.4,
-    );
-    verify(() => controller.setLayerVisibility('villages_layer', false))
-        .called(1);
+    ).called(1);
   });
 
   test(
@@ -469,8 +515,12 @@ void main() {
     verifyNever(() => controller.addSource('', any()));
   });
 
-  test('hillshade exaggeration re-adds with new paint', () async {
-    when(() => controller.removeLayer(any())).thenAnswer((_) async {});
+  test('hillshade exaggeration repaints via the paint setter', () async {
+    LayerProperties? applied;
+    when(() => controller.setLayerProperties('hill', captureAny()))
+        .thenAnswer((invocation) async {
+          applied = invocation.positionalArguments[1] as LayerProperties;
+        });
     const def = LayerDefinition(
       id: 'hill',
       sourceId: 'dem',
@@ -483,21 +533,12 @@ void main() {
 
     await service.updateExaggeration(controller, def, 2.5);
 
-    final captured = verify(
-      () => controller.addHillshadeLayer(
-        'dem',
-        'hill',
-        captureAny(),
-        belowLayerId: any(named: 'belowLayerId'),
-        minzoom: any(named: 'minzoom'),
-        maxzoom: any(named: 'maxzoom'),
-      ),
-    ).captured;
+    expect(applied, isA<HillshadeLayerProperties>());
     expect(
-      (captured.single as HillshadeLayerProperties)
-          .toJson()['hillshade-exaggeration'],
+      (applied! as HillshadeLayerProperties).toJson()['hillshade-exaggeration'],
       2.5,
     );
+    verifyNever(() => controller.removeLayer(any()));
   });
 
   test('heatmap weight expressions forward verbatim', () async {
@@ -799,6 +840,72 @@ void main() {
         () => controller.queryRenderedFeaturesInRect(any(), [
           'roads_layer',
         ], any()),
+      );
+    });
+
+    test('preserves property types and the feature id', () async {
+      addedLayers.addAll(['villages_layer']);
+      final service = MapLayerService(
+        FakeCatalog(const [villages]),
+        _silentLogger(),
+      );
+      stubHits({
+        'villages_layer': [
+          {
+            'id': 42,
+            'properties': {
+              'name': 'Akahuto',
+              'population': 1200,
+              'urban': true,
+            },
+          },
+        ],
+      });
+
+      final hit = await service.featureAt(controller, point: point, rect: rect);
+
+      expect(hit?.featureId, 42);
+      expect(hit?.properties['population'], 1200);
+      expect(hit?.properties['urban'], isTrue);
+    });
+
+    test('clearRuntimeLayers removes runtime layers from tap order', () async {
+      addedLayers.addAll(['offices_circles', 'villages_layer']);
+      final service = MapLayerService(
+        FakeCatalog(const [villages]),
+        _silentLogger(),
+      )..registerRuntimeLayers(const [offices]);
+      stubHits({
+        'offices_circles': [
+          {
+            'properties': {'name': 'Kohima Office'},
+          },
+        ],
+        'villages_layer': [
+          {
+            'properties': {'name': 'Akahuto'},
+          },
+        ],
+      });
+
+      expect(
+        (await service.featureAt(
+          controller,
+          point: point,
+          rect: rect,
+        ))?.layerId,
+        'offices_circles',
+      );
+
+      service.clearRuntimeLayers();
+
+      expect(
+        (await service.featureAt(
+          controller,
+          point: point,
+          rect: rect,
+        ))?.layerId,
+        'villages_layer',
       );
     });
   });

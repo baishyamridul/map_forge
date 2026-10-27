@@ -1,3 +1,34 @@
+## 0.5.0
+
+- **Controller-first API.** `MapForgeController` owns one screen's catalog
+  scope, camera state, command stream, and per-layer visibility/opacity;
+  `MapForgeView` wires it to the native map and an optional overlay slot.
+  `MapView` + `MapLayerService` remain as the low-level escape hatch.
+- **Catalog `screens`.** `ScreenConfig` declares camera, zoom bounds, allowed
+  features and eager groups; `AssetLayerCatalog` implements the new optional
+  `ScreenCatalog` interface (kept separate from `LayerCatalog` for backward
+  compatibility). Variables are substituted in screen values.
+- **Paint setters instead of re-adds.** Opacity, exaggeration and runtime
+  restyling (`updateLayer`) use `setLayerProperties`, with an automatic
+  remove/re-add fallback for older plugins/platforms.
+- **Typed taps.** `SelectedFeature.properties` is `Map<String, Object?>` and
+  `featureId` is exposed; `title`/`displayLabel` unchanged in spirit.
+- **Long-press.** `MapView.onLongPressResolved`/`onMapLongPress` and
+  `MapForgeView.onLongPress` resolve long-presses like taps.
+- **Failure causes.** `MapLayersResult.errors`/`errorFor` and the controller's
+  `failures`/`failureFor`/`lastError` explain why a layer is missing.
+- **Runtime cleanup.** `unregisterRuntimeLayer`, `clearRuntimeLayers` and
+  `dispose` stop runtime layers leaking across screens.
+- **Lifecycle fix.** `MapView.didUpdateWidget` re-subscribes to a swapped
+  command stream, applies style changes, and syncs camera snapshots without
+  feedback loops.
+- **Catalog authoring.** Opt-in `strictKeys` rejects unknown
+  layer/paint/source/screen keys; camera numbers now fail loudly instead of
+  silently defaulting. `LayerDefinition.copyWith` covers line/circle/symbol/
+  fill paint, label and tappable.
+- Example rewritten around the controller with a JSON catalog, layer panel,
+  opacity sliders and a `screens` entry.
+
 ## 0.4.1
 
 - `MapTapResult.screenPoint` exposes the tap position in logical pixels

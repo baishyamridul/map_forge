@@ -37,17 +37,14 @@ void main() {
       'paint': {'heatmapWeight': weight},
     };
 
-    Map<String, dynamic> fillLayer(
-      String id,
-      String sourceId,
-      dynamic color,
-    ) => {
-      'id': id,
-      'sourceId': sourceId,
-      'group': 'overlays',
-      'kind': 'fill',
-      'paint': {'fillColor': color, 'fillOpacity': 0.55},
-    };
+    Map<String, dynamic> fillLayer(String id, String sourceId, dynamic color) =>
+        {
+          'id': id,
+          'sourceId': sourceId,
+          'group': 'overlays',
+          'kind': 'fill',
+          'paint': {'fillColor': color, 'fillOpacity': 0.55},
+        };
 
     Map<String, dynamic> featureSection({
       Map<String, dynamic> sources = const {},
@@ -269,10 +266,24 @@ void main() {
 
       expect(parse(0.8).single.heatmapWeight, 0.8);
       expect(
-        parse(["interpolate", ["linear"], ["get", "pop2"], 0, 0, 500000, 1.0])
-            .single
-            .heatmapWeight,
-        ["interpolate", ["linear"], ["get", "pop2"], 0, 0, 500000, 1.0],
+        parse([
+          "interpolate",
+          ["linear"],
+          ["get", "pop2"],
+          0,
+          0,
+          500000,
+          1.0,
+        ]).single.heatmapWeight,
+        [
+          "interpolate",
+          ["linear"],
+          ["get", "pop2"],
+          0,
+          0,
+          500000,
+          1.0,
+        ],
       );
     });
 
@@ -289,9 +300,7 @@ void main() {
             catalogDoc: doc(
               sharedSources: {'shared': geojsonSource()},
               featureSections: {
-                'map': featureSection(
-                  layers: [heatLayer('h', 'shared', bad)],
-                ),
+                'map': featureSection(layers: [heatLayer('h', 'shared', bad)]),
               },
             ),
           ),
@@ -315,10 +324,20 @@ void main() {
 
       expect(parse('#22c55e').single.fillColor, '#22c55e');
       expect(
-        parse(["interpolate", ["linear"], ["get", "pop"], 0, "#22c55e"])
-            .single
-            .fillColor,
-        ["interpolate", ["linear"], ["get", "pop"], 0, "#22c55e"],
+        parse([
+          "interpolate",
+          ["linear"],
+          ["get", "pop"],
+          0,
+          "#22c55e",
+        ]).single.fillColor,
+        [
+          "interpolate",
+          ["linear"],
+          ["get", "pop"],
+          0,
+          "#22c55e",
+        ],
       );
       for (final bad in [
         '',
@@ -333,9 +352,7 @@ void main() {
             catalogDoc: doc(
               sharedSources: {'shared': geojsonSource()},
               featureSections: {
-                'map': featureSection(
-                  layers: [fillLayer('f', 'shared', bad)],
-                ),
+                'map': featureSection(layers: [fillLayer('f', 'shared', bad)]),
               },
             ),
           ),
@@ -381,10 +398,7 @@ void main() {
     });
 
     test('honors explicit label and toggleable false', () {
-      final def = parse({
-        'label': 'Maize Cover',
-        'toggleable': false,
-      }).single;
+      final def = parse({'label': 'Maize Cover', 'toggleable': false}).single;
       expect(def.label, 'Maize Cover');
       expect(def.toggleable, isFalse);
     });
@@ -403,7 +417,13 @@ void main() {
         group: 'overlays',
         feature: 'map',
         kind: LayerKind.heatmap,
-        heatmapColor: ['interpolate', ['linear'], ['heatmap-density'], 0, 'transparent'],
+        heatmapColor: [
+          'interpolate',
+          ['linear'],
+          ['heatmap-density'],
+          0,
+          'transparent',
+        ],
         heatmapIntensity: 1.2,
         heatmapOpacity: 1.0,
       );
@@ -411,6 +431,388 @@ void main() {
       expect(repainted.heatmapOpacity, 0.5);
       expect(repainted.heatmapColor, def.heatmapColor);
       expect(repainted.heatmapIntensity, 1.2);
+    });
+
+    test('repaints line, circle, symbol and fill paint', () {
+      const def = LayerDefinition(
+        id: 'l',
+        sourceId: 's',
+        group: 'overlays',
+        feature: 'map',
+        kind: LayerKind.line,
+      );
+      final repainted = def.copyWith(
+        lineColor: '#ff0000',
+        lineWidth: 5,
+        lineOpacity: 0.3,
+        label: 'Roads',
+        tappable: false,
+      );
+      expect(repainted.lineColor, '#ff0000');
+      expect(repainted.lineWidth, 5);
+      expect(repainted.lineOpacity, 0.3);
+      expect(repainted.label, 'Roads');
+      expect(repainted.tappable, isFalse);
+    });
+  });
+
+  group('screens', () {
+    Map<String, dynamic> catalog({
+      Map<String, dynamic>? screens,
+      Map<String, dynamic> variables = const {
+        'tileHost': 'https://tiles.example',
+      },
+      Map<String, dynamic>? extraLayer,
+    }) => {
+      'variables': variables,
+      'shared': {
+        'sources': {
+          'shared': {'type': 'geojson', 'data': '{tileHost}/data.geojson'},
+        },
+      },
+      'features': {
+        'school': {
+          'layers': [
+            {
+              'id': 'a',
+              'sourceId': 'shared',
+              'group': 'base',
+              'kind': 'circle',
+              ...?extraLayer,
+            },
+          ],
+        },
+      },
+      'screens': ?screens,
+    };
+
+    ParsedCatalog parse(Map<String, dynamic> doc, {bool strictKeys = false}) =>
+        AssetLayerCatalog.parseCatalog(catalogDoc: doc, strictKeys: strictKeys);
+
+    test('parses camera, zoom bounds, features and groups', () {
+      final parsed = parse(
+        catalog(
+          screens: {
+            'school': {
+              'camera': {
+                'center': [93.75, 25.55],
+                'zoom': 12,
+                'tilt': 30,
+                'bearing': 45,
+              },
+              'minZoom': 6,
+              'maxZoom': 18,
+              'features': ['school'],
+              'groups': ['base', 'overlays'],
+            },
+          },
+        ),
+      );
+
+      final screen = parsed.screens['school']!;
+      expect(screen.name, 'school');
+      expect(screen.center.latitude, 25.55);
+      expect(screen.center.longitude, 93.75);
+      expect(screen.camera.zoom, 12);
+      expect(screen.camera.tilt, 30);
+      expect(screen.camera.bearing, 45);
+      expect(screen.minZoom, 6);
+      expect(screen.maxZoom, 18);
+      expect(screen.includesFeature('school'), isTrue);
+      expect(screen.includesFeature('map'), isFalse);
+      expect(screen.loadsGroup('overlays'), isTrue);
+      expect(screen.loadsGroup('other'), isFalse);
+      expect(parsed.definitions.single.id, 'a');
+    });
+
+    test('absent screens means no screen configs', () {
+      final parsed = parse(catalog());
+      expect(parsed.screens, isEmpty);
+      expect(parsed.definitions.single.id, 'a');
+    });
+
+    test('empty camera falls back to MapViewState defaults', () {
+      final screen = parse(catalog(screens: {'school': <String, dynamic>{}}))
+          .screens['school']!;
+      expect(screen.camera, const MapViewState());
+      expect(screen.features, isEmpty);
+      expect(screen.groups, isEmpty);
+      expect(screen.includesFeature('anything'), isTrue);
+    });
+
+    test('substitutes variables inside screen values', () {
+      final screen = parse(
+        catalog(
+          variables: {'tileHost': 'https://tiles.example', 'baseGroup': 'base'},
+          screens: {
+            'school': {
+              'features': ['{baseGroup}'],
+              'groups': ['{baseGroup}', 'overlays'],
+            },
+          },
+        ),
+      ).screens['school']!;
+
+      expect(screen.features, ['base']);
+      expect(screen.groups, ['base', 'overlays']);
+    });
+
+    test('rejects malformed camera centers', () {
+      for (final center in [
+        'lng,lat',
+        [1],
+        [1, 2, 3],
+        ['a', 2],
+        [1, null],
+      ]) {
+        expect(
+          () => parse(
+            catalog(
+              screens: {
+                'school': {
+                  'camera': {'center': center},
+                },
+              },
+            ),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains('camera.center'),
+            ),
+          ),
+          reason: 'center $center',
+        );
+      }
+    });
+
+    test('rejects non-numeric camera and zoom values', () {
+      for (final field in ['zoom', 'tilt', 'bearing']) {
+        expect(
+          () => parse(
+            catalog(
+              screens: {
+                'school': {
+                  'camera': {field: 'twelve'},
+                },
+              },
+            ),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains(field),
+            ),
+          ),
+          reason: field,
+        );
+      }
+      expect(
+        () => parse(
+          catalog(
+            screens: {
+              'school': {'minZoom': 'six'},
+            },
+          ),
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('minZoom'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects non-string feature/group lists', () {
+      expect(
+        () => parse(
+          catalog(
+            screens: {
+              'school': {'features': 'school'},
+            },
+          ),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parse(
+          catalog(
+            screens: {
+              'school': {
+                'groups': [1, 2],
+              },
+            },
+          ),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('rejects a non-object screens node or screen entry', () {
+      expect(
+        () => parse(catalog(screens: null)..['screens'] = 'nope'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parse(catalog(screens: {'school': 'nope'})),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
+  group('strictKeys', () {
+    Map<String, dynamic> catalog({
+      Map<String, dynamic>? layer,
+      Map<String, dynamic>? source,
+      Map<String, dynamic>? screen,
+    }) => {
+      'shared': {
+        'sources': {
+          'shared': {
+            'type': 'geojson',
+            'data': 'https://tiles.example/data.geojson',
+            ...?source,
+          },
+        },
+      },
+      'features': {
+        'map': {
+          'layers': [
+            {
+              'id': 'a',
+              'sourceId': 'shared',
+              'group': 'overlays',
+              'kind': 'circle',
+              ...?layer,
+            },
+          ],
+        },
+      },
+      if (screen != null) 'screens': {'map': screen},
+    };
+
+    ParsedCatalog parse(Map<String, dynamic> doc, {required bool strictKeys}) =>
+        AssetLayerCatalog.parseCatalog(catalogDoc: doc, strictKeys: strictKeys);
+
+    test('ignores unknown keys by default', () {
+      final parsed = parse(
+        catalog(
+          layer: {'lineColour': '#fff'},
+          source: {'attributionUrl': 'x'},
+          screen: {'cameraa': {}},
+        ),
+        strictKeys: false,
+      );
+      expect(parsed.definitions.single.id, 'a');
+      expect(parsed.screens['map'], isNotNull);
+    });
+
+    test('rejects unknown layer keys when enabled', () {
+      expect(
+        () => parse(catalog(layer: {'lineColour': '#fff'}), strictKeys: true),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('lineColour'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects unknown paint keys when enabled', () {
+      expect(
+        () => parse(
+          catalog(
+            layer: {
+              'paint': {'circleRadius': 4, 'circleRadii': 8},
+            },
+          ),
+          strictKeys: true,
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('circleRadii'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects unknown source keys when enabled', () {
+      expect(
+        () => parse(catalog(source: {'attributionUrl': 'x'}), strictKeys: true),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('attributionUrl'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects unknown screen keys when enabled', () {
+      expect(
+        () => parse(catalog(screen: {'cameraa': {}}), strictKeys: true),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('cameraa'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects unknown camera keys when enabled', () {
+      expect(
+        () => parse(
+          catalog(
+            screen: {
+              'camera': {'zoomm': 12},
+            },
+          ),
+          strictKeys: true,
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('zoomm'),
+          ),
+        ),
+      );
+    });
+
+    test('accepts a fully known catalog when enabled', () {
+      final parsed = parse(
+        catalog(
+          layer: {
+            'paint': {'circleRadius': 4, 'circleColor': '#fff'},
+            'label': 'Villages',
+            'tappable': true,
+          },
+          source: {'attribution': 'Example'},
+          screen: {
+            'camera': {
+              'center': [93.75, 25.55],
+              'zoom': 12,
+            },
+            'minZoom': 6,
+            'maxZoom': 18,
+            'features': ['map'],
+            'groups': ['overlays'],
+          },
+        ),
+        strictKeys: true,
+      );
+      expect(parsed.screens['map']!.camera.zoom, 12);
     });
   });
 }

@@ -107,6 +107,26 @@ class MapLayerService {
     }
   }
 
+  /// Forgets one runtime layer. Safe when the id is unknown.
+  void unregisterRuntimeLayer(String id) {
+    _runtimeLayers.remove(id);
+    _runtimeLayerOrder.remove(id);
+  }
+
+  /// Forgets every runtime layer (ids, labels, tap order). Call when the
+  /// owning screen goes away so a long-lived service cannot leak runtime
+  /// layers into another screen's tap resolution.
+  void clearRuntimeLayers() {
+    _runtimeLayers.clear();
+    _runtimeLayerOrder.clear();
+  }
+
+  /// Releases per-screen state. The service holds no native resources; the
+  /// owning app remains responsible for removing layers from the map.
+  void dispose() {
+    clearRuntimeLayers();
+  }
+
   /// Tappable layers in hit-test order: top-first, i.e. the reverse of the
   /// declared stack. Runtime layers come first (they render above the
   /// catalog), followed by catalog layers, each group bottom-to-top order
@@ -155,8 +175,9 @@ class MapLayerService {
         return SelectedFeature(
           layerId: def.id,
           layerLabel: def.label,
+          featureId: feature['id'],
           point: point,
-          properties: _stringProperties(feature['properties']),
+          properties: _typedProperties(feature['properties']),
         );
       } catch (_) {
         // Layer absent or feature unencodable: try the next one.
@@ -165,15 +186,14 @@ class MapLayerService {
     return null;
   }
 
-  Map<String, String> _stringProperties(dynamic raw) {
+  /// Copies GeoJSON properties while preserving their JSON types, so numeric
+  /// and boolean attributes reach the screen without re-parsing.
+  Map<String, Object?> _typedProperties(dynamic raw) {
     if (raw is! Map) return const {};
-    final out = <String, String>{};
-    for (final entry in raw.entries) {
-      final value = entry.value;
-      if (value == null) continue;
-      out['${entry.key}'] = '$value';
-    }
-    return out;
+    return {
+      for (final entry in raw.entries)
+        if (entry.value != null) '${entry.key}': entry.value,
+    };
   }
 
   /// Ensures exactly one definition exists natively (source + layer + images
@@ -268,11 +288,10 @@ class MapLayerService {
     }
   }
 
-  /// Applies a new opacity to an already-added layer. The plugin exposes no
-  /// paint setters, so the layer is removed and re-added with overridden
-  /// paint (its source is untouched, nothing refetches). [visible] restores
-  /// the pre-update visibility afterwards. Hillshade has no opacity channel
-  /// — use [updateExaggeration] for it.
+  /// Applies a new opacity to an already-added layer through the paint
+  /// setters (no remove/re-add, so no flicker and no lost feature state).
+  /// [visible] restores the pre-update visibility afterwards. Hillshade has
+  /// no opacity channel — use [updateExaggeration] for it.
   Future<void> updateOpacity(
     MapLibreMapController controller,
     LayerDefinition def,
@@ -287,6 +306,15 @@ class MapLayerService {
     );
   }
 
+  /// Ensures an explicit list of definitions, in order. Used by
+  /// [MapForgeController] to load exactly one screen's layers.
+  Future<MapLayersResult> ensureDefinitions(
+    MapLibreMapController controller,
+    List<LayerDefinition> defs,
+  ) {
+    return _serialize(() => _ensureAll(controller, defs));
+  }
+
   /// Applies [defs] in order, collecting per-layer outcomes. One layer's
   /// failure is recorded in [MapLayersResult.failed] and never aborts its
   /// siblings, so a single offline tile host cannot take down the whole map.
@@ -296,6 +324,7 @@ class MapLayerService {
   ) async {
     final applied = <String>[];
     final failed = <String>[];
+    final errors = <String, Object>{};
     for (final def in defs) {
       try {
         await _ensureOne(controller, def);
@@ -303,9 +332,10 @@ class MapLayerService {
       } catch (e) {
         _logger.warning('Skipping map layer ${def.id}: $e');
         failed.add(def.id);
+        errors[def.id] = e;
       }
     }
-    return MapLayersResult(applied: applied, failed: failed);
+    return MapLayersResult(applied: applied, failed: failed, errors: errors);
   }
 
   /// Ensures a single definition end to end: adds the source unless present,
@@ -354,7 +384,7 @@ class MapLayerService {
         await controller.addRasterLayer(
           def.sourceId,
           def.id,
-          RasterLayerProperties(rasterOpacity: def.rasterOpacity ?? 1.0),
+          _rasterProperties(def),
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
@@ -363,11 +393,7 @@ class MapLayerService {
         await controller.addLayer(
           def.sourceId,
           def.id,
-          LineLayerProperties(
-            lineColor: def.lineColor ?? '#000000',
-            lineWidth: def.lineWidth ?? 2.0,
-            lineOpacity: def.lineOpacity ?? 1.0,
-          ),
+          _lineProperties(def),
           sourceLayer: def.sourceLayer,
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
@@ -378,13 +404,7 @@ class MapLayerService {
         await controller.addCircleLayer(
           def.sourceId,
           def.id,
-          CircleLayerProperties(
-            circleRadius: def.circleRadius ?? 4.0,
-            circleColor: def.circleColor ?? '#ffffff',
-            circleStrokeColor: def.circleStrokeColor ?? '#000000',
-            circleStrokeWidth: def.circleStrokeWidth ?? 1.0,
-            circleOpacity: def.circleOpacity ?? 1.0,
-          ),
+          _circleProperties(def),
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
@@ -394,18 +414,7 @@ class MapLayerService {
         await controller.addSymbolLayer(
           def.sourceId,
           def.id,
-          SymbolLayerProperties(
-            iconImage: def.iconImage,
-            iconSize: def.iconSize ?? 1.0,
-            iconOpacity: def.iconOpacity ?? 1.0,
-            textField: def.textField,
-            // textField: [Expressions.get, def.textField],
-            textSize: def.textSize ?? 12.0,
-            textColor: def.textColor ?? '#000000',
-            textOpacity: def.textOpacity ?? 1.0,
-            textAllowOverlap: true,
-            textIgnorePlacement: true,
-          ),
+          _symbolProperties(def),
           sourceLayer: def.sourceLayer,
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
@@ -416,10 +425,7 @@ class MapLayerService {
         await controller.addFillLayer(
           def.sourceId,
           def.id,
-          FillLayerProperties(
-            fillColor: def.fillColor ?? '#000000',
-            fillOpacity: def.fillOpacity ?? 0.5,
-          ),
+          _fillProperties(def),
           sourceLayer: def.sourceLayer,
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
@@ -430,12 +436,7 @@ class MapLayerService {
         await controller.addFillExtrusionLayer(
           def.sourceId,
           def.id,
-          FillExtrusionLayerProperties(
-            fillExtrusionColor: def.fillExtrusionColor ?? '#000000',
-            fillExtrusionHeight: def.fillExtrusionHeight ?? 0.0,
-            fillExtrusionBase: def.fillExtrusionBase ?? 0.0,
-            fillExtrusionOpacity: def.fillExtrusionOpacity ?? 1.0,
-          ),
+          _fillExtrusionProperties(def),
           sourceLayer: def.sourceLayer,
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
@@ -446,12 +447,7 @@ class MapLayerService {
         await controller.addHillshadeLayer(
           def.sourceId,
           def.id,
-          HillshadeLayerProperties(
-            hillshadeExaggeration: def.hillshadeExaggeration ?? 1.0,
-            hillshadeShadowColor: def.hillshadeShadowColor,
-            hillshadeHighlightColor: def.hillshadeHighlightColor,
-            hillshadeAccentColor: def.hillshadeAccentColor,
-          ),
+          _hillshadeProperties(def),
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
@@ -460,10 +456,7 @@ class MapLayerService {
         await controller.addColorReliefLayer(
           def.sourceId,
           def.id,
-          ColorReliefLayerProperties(
-            colorReliefColor: def.colorReliefColor,
-            colorReliefOpacity: def.colorReliefOpacity ?? 1.0,
-          ),
+          _colorReliefProperties(def),
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
@@ -471,10 +464,7 @@ class MapLayerService {
       case LayerKind.background:
         await controller.addBackgroundLayer(
           def.id,
-          BackgroundLayerProperties(
-            backgroundColor: def.backgroundColor ?? '#000000',
-            backgroundOpacity: def.backgroundOpacity ?? 1.0,
-          ),
+          _backgroundProperties(def),
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
           maxzoom: def.maxzoom,
@@ -483,13 +473,7 @@ class MapLayerService {
         await controller.addHeatmapLayer(
           def.sourceId,
           def.id,
-          HeatmapLayerProperties(
-            heatmapRadius: def.heatmapRadius ?? 30.0,
-            heatmapWeight: def.heatmapWeight ?? 1.0,
-            heatmapColor: def.heatmapColor,
-            heatmapIntensity: def.heatmapIntensity ?? 1.0,
-            heatmapOpacity: def.heatmapOpacity ?? 1.0,
-          ),
+          _heatmapProperties(def),
           sourceLayer: def.sourceLayer,
           belowLayerId: def.belowLayerId,
           minzoom: def.minzoom,
@@ -497,6 +481,97 @@ class MapLayerService {
         );
     }
   }
+
+  /// Typed paint properties for one definition. Shared by the add path and by
+  /// [updateLayer], so a runtime paint change uses exactly the same mapping as
+  /// the initial add.
+  LayerProperties _layerProperties(LayerDefinition def) => switch (def.kind) {
+    LayerKind.raster => _rasterProperties(def),
+    LayerKind.line => _lineProperties(def),
+    LayerKind.circle => _circleProperties(def),
+    LayerKind.symbol => _symbolProperties(def),
+    LayerKind.fill => _fillProperties(def),
+    LayerKind.fillExtrusion => _fillExtrusionProperties(def),
+    LayerKind.hillshade => _hillshadeProperties(def),
+    LayerKind.colorRelief => _colorReliefProperties(def),
+    LayerKind.background => _backgroundProperties(def),
+    LayerKind.heatmap => _heatmapProperties(def),
+  };
+
+  RasterLayerProperties _rasterProperties(LayerDefinition def) =>
+      RasterLayerProperties(rasterOpacity: def.rasterOpacity ?? 1.0);
+
+  LineLayerProperties _lineProperties(LayerDefinition def) =>
+      LineLayerProperties(
+        lineColor: def.lineColor ?? '#000000',
+        lineWidth: def.lineWidth ?? 2.0,
+        lineOpacity: def.lineOpacity ?? 1.0,
+      );
+
+  CircleLayerProperties _circleProperties(LayerDefinition def) =>
+      CircleLayerProperties(
+        circleRadius: def.circleRadius ?? 4.0,
+        circleColor: def.circleColor ?? '#ffffff',
+        circleStrokeColor: def.circleStrokeColor ?? '#000000',
+        circleStrokeWidth: def.circleStrokeWidth ?? 1.0,
+        circleOpacity: def.circleOpacity ?? 1.0,
+      );
+
+  SymbolLayerProperties _symbolProperties(LayerDefinition def) =>
+      SymbolLayerProperties(
+        iconImage: def.iconImage,
+        iconSize: def.iconSize ?? 1.0,
+        iconOpacity: def.iconOpacity ?? 1.0,
+        textField: def.textField,
+        textSize: def.textSize ?? 12.0,
+        textColor: def.textColor ?? '#000000',
+        textOpacity: def.textOpacity ?? 1.0,
+        textAllowOverlap: true,
+        textIgnorePlacement: true,
+      );
+
+  FillLayerProperties _fillProperties(LayerDefinition def) =>
+      FillLayerProperties(
+        fillColor: def.fillColor ?? '#000000',
+        fillOpacity: def.fillOpacity ?? 0.5,
+      );
+
+  FillExtrusionLayerProperties _fillExtrusionProperties(LayerDefinition def) =>
+      FillExtrusionLayerProperties(
+        fillExtrusionColor: def.fillExtrusionColor ?? '#000000',
+        fillExtrusionHeight: def.fillExtrusionHeight ?? 0.0,
+        fillExtrusionBase: def.fillExtrusionBase ?? 0.0,
+        fillExtrusionOpacity: def.fillExtrusionOpacity ?? 1.0,
+      );
+
+  HillshadeLayerProperties _hillshadeProperties(LayerDefinition def) =>
+      HillshadeLayerProperties(
+        hillshadeExaggeration: def.hillshadeExaggeration ?? 1.0,
+        hillshadeShadowColor: def.hillshadeShadowColor,
+        hillshadeHighlightColor: def.hillshadeHighlightColor,
+        hillshadeAccentColor: def.hillshadeAccentColor,
+      );
+
+  ColorReliefLayerProperties _colorReliefProperties(LayerDefinition def) =>
+      ColorReliefLayerProperties(
+        colorReliefColor: def.colorReliefColor,
+        colorReliefOpacity: def.colorReliefOpacity ?? 1.0,
+      );
+
+  BackgroundLayerProperties _backgroundProperties(LayerDefinition def) =>
+      BackgroundLayerProperties(
+        backgroundColor: def.backgroundColor ?? '#000000',
+        backgroundOpacity: def.backgroundOpacity ?? 1.0,
+      );
+
+  HeatmapLayerProperties _heatmapProperties(LayerDefinition def) =>
+      HeatmapLayerProperties(
+        heatmapRadius: def.heatmapRadius ?? 30.0,
+        heatmapWeight: def.heatmapWeight ?? 1.0,
+        heatmapColor: def.heatmapColor,
+        heatmapIntensity: def.heatmapIntensity ?? 1.0,
+        heatmapOpacity: def.heatmapOpacity ?? 1.0,
+      );
 
   /// Loads bundled icon assets referenced by [def] via `addImage`.
   /// Already-registered names are reported as success (duplicate-safe for
@@ -539,6 +614,24 @@ class MapLayerService {
     };
   }
 
+  /// Returns [def] with [opacity] applied to its kind's opacity channel.
+  /// Hillshade has no opacity channel and is returned unchanged.
+  static LayerDefinition withOpacity(LayerDefinition def, double opacity) {
+    final value = opacity.clamp(0.0, 1.0);
+    return switch (def.kind) {
+      LayerKind.raster => def.copyWith(rasterOpacity: value),
+      LayerKind.line => def.copyWith(lineOpacity: value),
+      LayerKind.circle => def.copyWith(circleOpacity: value),
+      LayerKind.symbol => def.copyWith(textOpacity: value, iconOpacity: value),
+      LayerKind.fill => def.copyWith(fillOpacity: value),
+      LayerKind.fillExtrusion => def.copyWith(fillExtrusionOpacity: value),
+      LayerKind.colorRelief => def.copyWith(colorReliefOpacity: value),
+      LayerKind.background => def.copyWith(backgroundOpacity: value),
+      LayerKind.heatmap => def.copyWith(heatmapOpacity: value),
+      LayerKind.hillshade => def,
+    };
+  }
+
   /// Applies opacity to an already-added layer of any kind (hillshade has no
   /// opacity channel — use [updateExaggeration] for it).
   Future<void> updateOpacityFor(
@@ -547,26 +640,12 @@ class MapLayerService {
     double opacity, {
     bool visible = true,
   }) {
-    final updated = switch (def.kind) {
-      LayerKind.raster => def.copyWith(rasterOpacity: opacity),
-      LayerKind.line => def.copyWith(lineOpacity: opacity),
-      LayerKind.circle => def.copyWith(circleOpacity: opacity),
-      LayerKind.symbol => def.copyWith(
-        textOpacity: opacity,
-        iconOpacity: opacity,
-      ),
-      LayerKind.fill => def.copyWith(fillOpacity: opacity),
-      LayerKind.fillExtrusion => def.copyWith(fillExtrusionOpacity: opacity),
-      LayerKind.colorRelief => def.copyWith(colorReliefOpacity: opacity),
-      LayerKind.background => def.copyWith(backgroundOpacity: opacity),
-      LayerKind.heatmap => def.copyWith(heatmapOpacity: opacity),
-      LayerKind.hillshade => def,
-    };
+    final updated = withOpacity(def, opacity);
     return _repaint(controller, def, updated, visible: visible);
   }
 
-  /// Applies hillshade exaggeration by re-adding the layer (same remove +
-  /// re-add pattern as opacity, since the plugin exposes no paint setters).
+  /// Applies hillshade exaggeration through the paint setters (same path as
+  /// opacity, without removing the layer).
   Future<void> updateExaggeration(
     MapLibreMapController controller,
     LayerDefinition def,
@@ -585,14 +664,35 @@ class MapLayerService {
   }) {
     return _serialize(() async {
       try {
-        await controller.removeLayer(def.id);
+        await controller.setLayerProperties(def.id, _layerProperties(updated));
       } catch (e) {
-        _logger.info('Layer ${def.id} already removed: $e');
+        // Older plugin/platform without paint setters: rebuild the layer.
+        // The source is untouched, so nothing refetches.
+        _logger.info(
+          'setLayerProperties failed for ${def.id}, re-adding instead: $e',
+        );
+        try {
+          await controller.removeLayer(def.id);
+        } catch (removeError) {
+          _logger.info('Layer ${def.id} already removed: $removeError');
+        }
+        await _addLayer(controller, updated);
       }
-      await _addLayer(controller, updated);
       if (!visible) {
         await controller.setLayerVisibility(def.id, false);
       }
     });
+  }
+
+  /// Applies an already-updated definition through the paint setters, without
+  /// removing the layer. Use this for runtime restyling (colour, width, size)
+  /// built with [LayerDefinition.copyWith].
+  Future<void> updateLayer(
+    MapLibreMapController controller,
+    LayerDefinition def,
+    LayerDefinition updated, {
+    bool visible = true,
+  }) {
+    return _repaint(controller, def, updated, visible: visible);
   }
 }

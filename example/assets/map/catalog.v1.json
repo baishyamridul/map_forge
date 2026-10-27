@@ -1,0 +1,194 @@
+{
+  "variables": {
+    "townGroup": "places"
+  },
+  "shared": {
+    "sources": {
+      "towns": {
+        "type": "geojson",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "id": "kohima",
+              "properties": {
+                "name": "Kohima",
+                "population": 99039,
+                "district": "Kohima",
+                "urban": true
+              },
+              "geometry": {
+                "type": "Point",
+                "coordinates": [94.1115, 25.6751]
+              }
+            },
+            {
+              "type": "Feature",
+              "id": "dimapur",
+              "properties": {
+                "name": "Dimapur",
+                "population": 122834,
+                "district": "Dimapur",
+                "urban": true
+              },
+              "geometry": {
+                "type": "Point",
+                "coordinates": [93.7217, 25.9063]
+              }
+            },
+            {
+              "type": "Feature",
+              "id": "mokokchung",
+              "properties": {
+                "name": "Mokokchung",
+                "population": 35913,
+                "district": "Mokokchung",
+                "urban": false
+              },
+              "geometry": {
+                "type": "Point",
+                "coordinates": [94.5167, 26.3167]
+              }
+            },
+            {
+              "type": "Feature",
+              "id": "wokha",
+              "properties": {
+                "name": "Wokha",
+                "population": 35004,
+                "district": "Wokha",
+                "urban": false
+              },
+              "geometry": {
+                "type": "Point",
+                "coordinates": [94.2667, 26.1]
+              }
+            },
+            {
+              "type": "Feature",
+              "id": "tuensang",
+              "properties": {
+                "name": "Tuensang",
+                "population": 36774,
+                "district": "Tuensang",
+                "urban": false
+              },
+              "geometry": {
+                "type": "Point",
+                "coordinates": [94.8333, 26.2833]
+              }
+            }
+          ]
+        }
+      },
+      "districts": {
+        "type": "geojson",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "id": "kohima_district",
+              "properties": {"name": "Kohima"},
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [93.9, 25.5],
+                    [94.35, 25.5],
+                    [94.35, 25.85],
+                    [93.9, 25.85],
+                    [93.9, 25.5]
+                  ]
+                ]
+              }
+            },
+            {
+              "type": "Feature",
+              "id": "dimapur_district",
+              "properties": {"name": "Dimapur"},
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [93.55, 25.75],
+                    [93.95, 25.75],
+                    [93.95, 26.05],
+                    [93.55, 26.05],
+                    [93.55, 25.75]
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "features": {
+    "nagaland": {
+      "layers": [
+        {
+          "id": "districts_fill",
+          "sourceId": "districts",
+          "group": "districts",
+          "kind": "fill",
+          "label": "District areas",
+          "tappable": false,
+          "eager": false,
+          "visible": false,
+          "belowLayerId": "towns_circles",
+          "paint": {
+            "fillColor": "#0f766e",
+            "fillOpacity": 0.18
+          }
+        },
+        {
+          "id": "districts_border",
+          "sourceId": "districts",
+          "group": "districts",
+          "kind": "line",
+          "label": "District borders",
+          "tappable": false,
+          "eager": false,
+          "visible": false,
+          "belowLayerId": "towns_circles",
+          "paint": {
+            "lineColor": "#0f766e",
+            "lineWidth": 1.5,
+            "lineOpacity": 0.8
+          }
+        },
+        {
+          "id": "towns_circles",
+          "sourceId": "towns",
+          "group": "places",
+          "kind": "circle",
+          "label": "Towns",
+          "tappable": true,
+          "eager": true,
+          "paint": {
+            "circleRadius": 6.5,
+            "circleColor": "#0f766e",
+            "circleStrokeColor": "#ffffff",
+            "circleStrokeWidth": 2.0,
+            "circleOpacity": 0.95
+          }
+        }
+      ]
+    }
+  },
+  "screens": {
+    "nagaland": {
+      "camera": {
+        "center": [94.1, 25.7],
+        "zoom": 8.5
+      },
+      "minZoom": 5,
+      "maxZoom": 16,
+      "features": ["nagaland"],
+      "groups": ["{townGroup}"]
+    }
+  }
+}

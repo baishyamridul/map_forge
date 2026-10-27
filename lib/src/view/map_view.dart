@@ -50,6 +50,13 @@ class MapView extends StatefulWidget {
   /// the order they occurred. Takes precedence over [onMapTap].
   final ValueChanged<MapTapResult>? onTapResolved;
 
+  /// Raw long-press events, forwarded untouched when [onLongPressResolved]
+  /// is not set.
+  final OnMapClickCallback? onMapLongPress;
+
+  /// Resolved long-press callback, same contract as [onTapResolved].
+  final ValueChanged<MapTapResult>? onLongPressResolved;
+
   /// Tap hit radius in logical pixels. Scaled by the device pixel ratio on
   /// Android, whose controller reports physical pixels; iOS reports points.
   final double tapTolerance;
@@ -67,6 +74,8 @@ class MapView extends StatefulWidget {
     this.onMapTap,
     this.layerService,
     this.onTapResolved,
+    this.onMapLongPress,
+    this.onLongPressResolved,
     this.tapTolerance = 10.0,
   });
 
@@ -103,17 +112,88 @@ class _MapViewState extends State<MapView> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant MapView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    // Re-subscribe when the parent swaps streams (e.g. navigating between map
+    // screens); otherwise the widget keeps listening to the old screen's
+    // stream and its controls silently stop working.
+    if (widget.mapCommand != oldWidget.mapCommand) {
+      _mapCommand?.cancel();
+      _mapCommand = widget.mapCommand.listen(_handleMapCommands);
+    }
+
+    final controller = _mapController;
+    if (controller == null) return;
+
+    if (widget.styleString != oldWidget.styleString) {
+      unawaited(controller.setStyle(widget.styleString));
+    }
+
+    if (widget.mapViewState != oldWidget.mapViewState) {
+      _syncCamera(widget.mapViewState);
+    }
+  }
+
+  /// Applies an externally pushed camera snapshot. Compares against the live
+  /// native camera first, so the snapshot echoed by `onMapViewState` does not
+  /// bounce back into another camera move.
+  void _syncCamera(MapViewState next) {
+    final controller = _mapController;
+    if (controller == null) return;
+    final live = controller.cameraPosition;
+    if (live != null && _sameCamera(live, next)) return;
+    unawaited(
+      controller.moveCamera(
+        CameraUpdate.newCameraPosition(next.cameraPosition),
+      ),
+    );
+  }
+
+  static bool _sameCamera(CameraPosition live, MapViewState next) {
+    const epsilon = 1e-6;
+    return (live.zoom - next.zoom).abs() < epsilon &&
+        (live.tilt - next.tilt).abs() < epsilon &&
+        (live.bearing - next.bearing).abs() < epsilon &&
+        (live.target.latitude - next.center.latitude).abs() < epsilon &&
+        (live.target.longitude - next.center.longitude).abs() < epsilon;
+  }
+
   /// Resolves a tap into the topmost tappable feature. Without a resolver the
   /// raw event is forwarded unchanged. The tap itself is always delivered —
   /// a null [MapTapResult.feature] only means the map was empty.
   Future<void> _handleTap(Point<double> point, LatLng latLng) {
-    final onTapResolved = widget.onTapResolved;
-    if (onTapResolved == null) {
-      widget.onMapTap?.call(point, latLng);
+    return _handlePress(
+      point,
+      latLng,
+      resolved: widget.onTapResolved,
+      raw: widget.onMapTap,
+    );
+  }
+
+  /// Long-press counterpart of [_handleTap].
+  Future<void> _handleLongPress(Point<double> point, LatLng latLng) {
+    return _handlePress(
+      point,
+      latLng,
+      resolved: widget.onLongPressResolved,
+      raw: widget.onMapLongPress,
+    );
+  }
+
+  Future<void> _handlePress(
+    Point<double> point,
+    LatLng latLng, {
+    required ValueChanged<MapTapResult>? resolved,
+    required OnMapClickCallback? raw,
+  }) {
+    if (resolved == null) {
+      raw?.call(point, latLng);
       return Future.value();
     }
     _tapQueue = _tapQueue
-        .then((_) => _resolveTap(point, latLng, onTapResolved))
+        .then((_) => _resolveTap(point, latLng, resolved))
         .catchError((_) {});
     return _tapQueue;
   }
@@ -187,6 +267,7 @@ class _MapViewState extends State<MapView> {
       ),
       onCameraIdle: _onCameraChanged,
       onMapClick: _handleTap,
+      onMapLongClick: _handleLongPress,
       trackCameraPosition: true,
       tiltGesturesEnabled: true,
       rotateGesturesEnabled: true,

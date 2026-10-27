@@ -5,18 +5,29 @@ A self-contained map component any Flutter app can embed. It owns the native
 flows in, camera state flows out, and a grouped JSON catalog describes
 sources/layers. The catalog JSON itself stays in the owning app.
 
+Two levels of API, same engine:
+
+- **`MapForgeController` + `MapForgeView`** — the default. One controller per
+  screen owns camera state, the command stream, and layer
+  visibility/opacity. A new screen is a catalog `screens` entry plus ~10 lines.
+- **`MapView` + `MapLayerService`** — the low-level escape hatch for screens
+  that need direct control of the native controller or custom setup order.
+
 ```
 lib/
   map_forge.dart                 # public barrel (the only supported import)
   src/
-    view/map_view.dart           # MapView widget (native controller owner)
+    controller/map_forge_controller.dart # per-screen state + commands
+    view/map_forge_view.dart     # controller-driven map + overlay slot
+    view/map_view.dart           # raw MapView (native controller owner)
     state/map_view_state.dart    # MapViewState snapshot + adapters
     commands/map_commands.dart   # MapCommand sealed family
     models/map_point.dart        # MapPoint lat/lng value object
     models/map_bounding_box.dart # MapBoundingBox (reserved for fit-bounds)
-    models/selected_feature.dart # SelectedFeature (tap result data)
+    models/selected_feature.dart # SelectedFeature (typed tap result data)
+    models/screen_config.dart    # ScreenConfig (camera/zoom/features/groups)
     layers/layer_definition.dart # LayerDefinition/Kind/Source value objects
-    layers/layer_catalog.dart    # LayerCatalog interface
+    layers/layer_catalog.dart    # LayerCatalog + optional ScreenCatalog
     layers/asset_layer_catalog.dart # JSON asset parser (variables, validation)
     layers/map_layer_service.dart   # serialized source/layer applicator
     logging/map_logger.dart         # MapLogger iface + Noop/Debug impls
@@ -36,32 +47,141 @@ dependencies:
 import 'package:map_forge/map_forge.dart';
 ```
 
-## Reuse contract
+## Quick start
 
-- **Imports:** Flutter, `maplibre_gl`, `equatable` only. Never app code,
-  never DI annotations — construct `MapLayerService(catalog, logger)` directly.
-- **In:** `mapViewState` (initial camera + snapshot), `Stream<MapCommand>`
-  for camera moves, `minMaxZoomPreference`, `styleString`, gesture flags;
-  `AssetLayerCatalog(catalogPath: ..., bundle: ...)` points at the app's JSON.
-- **Out:** `onMapCreated` (raw controller), `onStyleLoadedCallback` (style
-  ready), `onMapViewState` (camera snapshot), `onTapResolved` (tap point plus
-  the topmost tappable feature, or null), `onMapTap` (raw tap point for
-  callers that resolve features themselves).
-- **Logging:** pass a `MapLogger` (`NoopMapLogger` in tests, app adapts its
-  own logger). Catalog data (`catalog.v1.json`) stays in the app.
+```dart
+class MapScreen extends StatefulWidget {
+  const MapScreen({super.key});
+  @override
+  State<MapScreen> createState() => _MapScreenState();
+}
 
-## Layers
+class _MapScreenState extends State<MapScreen> {
+  late final MapForgeController _map = MapForgeController(
+    catalog: AssetLayerCatalog(catalogPath: 'assets/map/catalog.v1.json'),
+    screen: 'school',
+  );
+
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: MapForgeView(
+      controller: _map,
+      onTap: (result) => showFeatureSheet(result.feature, result.screenPoint),
+      onLongPress: (result) => setPin(result.point),
+      overlay: (context, map) => LayerPanel(controller: map),
+    ),
+  );
+}
+```
+
+The controller is a `ChangeNotifier`: `overlay` is rebuilt on every notify, so
+a layer panel renders switches/sliders without the screen managing listeners.
+Camera notifications only rebuild the platform view when the camera actually
+moved.
+
+Dispose the controller with the screen. Create one controller per live map;
+service state (runtime layers, the serial gate) is per instance.
+
+## Screens in the catalog
+
+Declaring a screen keeps per-screen camera and layer scope in JSON:
+
+```json
+{
+  "variables": { "townGroup": "places" },
+  "features": {
+    "school": { "layers": [ /* ... */ ] }
+  },
+  "screens": {
+    "school": {
+      "camera": { "center": [93.75, 25.55], "zoom": 12, "tilt": 0, "bearing": 0 },
+      "minZoom": 6,
+      "maxZoom": 18,
+      "features": ["school"],
+      "groups": ["{townGroup}", "labels"]
+    }
+  }
+}
+```
+
+- `camera` seeds the map (and `resetCamera()`); a caller-supplied
+  `initialState` wins for the live camera.
+- `features` scopes which catalog feature sections this screen may load.
+  Empty means every feature.
+- `groups` are loaded at attach time in addition to `eager` layers. Other
+  groups stay lazy and load on first `setLayerVisible(id, true)`.
+
+Variables are substituted in screen values too, so environments differ by one
+root value.
+
+## Layers at runtime
+
+```dart
+map.setLayerVisible('districts_fill', true);   // loads lazily if needed
+map.setLayerOpacity('towns_circles', 0.4);     // paint setter, no re-add
+map.updateLayer(def.copyWith(lineColor: '#e11d48', lineWidth: 3));
+map.ensureGroup('overlays');                   // explicit lazy load
+map.animateTo(target: point, zoom: 12);
+map.control(zoom: 10);                         // null keeps live tilt/bearing
+map.resetCamera();
+```
+
+Opacity and paint updates go through `setLayerProperties`, so there is no
+remove/re-add flicker and no lost feature state. If the plugin/platform lacks
+paint setters, the service falls back to a rebuild automatically.
+
+Per-layer failures are isolated: one offline tile host never aborts its
+siblings. `map.failures` maps layer id to cause, `map.failureFor(id)` returns
+one cause, and `map.lastError` holds the most recent async failure.
+
+## Taps and long-press
+
+`onTap`/`onLongPress` deliver a `MapTapResult`:
+
+```dart
+final result = ...;
+result.point;          // MapPoint (geographic)
+result.screenPoint;    // Offset in logical pixels, view-relative
+result.feature;        // SelectedFeature?, topmost tappable hit
+```
+
+`SelectedFeature` keeps GeoJSON property types (`num` stays `num`, booleans
+stay booleans), exposes `featureId`, `layerId`, `layerLabel`, `title` and
+`displayLabel`. Resolution honours catalog order: the JSON `layers` array is
+bottom-to-top for drawing, so taps walk it reversed and the topmost tappable
+hit wins. Hidden layers are skipped, and `tappable: false` layers are never
+queried. Taps resolve in order, so a fast sequence never loses points.
+
+Layers created at runtime (fetched markers) register through
+`map.registerRuntimeLayers([...])` and are tapped before catalog layers. Call
+`map.clearRuntimeLayers()` when the screen goes away.
+
+## Catalog authoring
+
+`AssetLayerCatalog(catalogPath: ..., bundle: ...)` reads one grouped JSON
+asset: root `variables`, `shared.sources`, per-feature `sources`/`layers`, and
+optional `screens`. Sources may be shared or feature-local, never cross-feature.
+Layer ids are unique per feature; `belowLayerId` must reference an existing
+layer.
+
+Pass `strictKeys: true` while authoring to fail on unknown
+layer/paint/source/screen keys (a typo like `lineColour` otherwise silently
+disappears). It is off by default so existing catalogs keep loading.
+
+## Low-level escape hatch
+
+Use `MapView` directly when a screen must drive the native controller itself:
 
 ```dart
 final catalog = AssetLayerCatalog(catalogPath: 'assets/map/catalog.v1.json');
 final layers = MapLayerService(catalog, appMapLogger);
-await layers.ensureEagerLayers(controller, feature: 'map');
-await layers.ensureGroup(controller, 'overlays', feature: 'map');
-```
 
-## Usage
-
-```dart
 MapView(
   mapViewState: state.mapViewState,
   mapCommand: cubit.mapCommand,          // Stream<MapCommand>
@@ -74,14 +194,14 @@ MapView(
 
 To drive the camera, emit a command, e.g. `ControlChanges(zoom: ...,
 tilt: ..., bearing: ...)`; the view translates it into
-`animateCamera`/`moveCamera` calls internally.
+`animateCamera`/`moveCamera` calls internally. `didUpdateWidget` re-subscribes
+when the parent swaps command streams, so navigating between screens keeps the
+controls working.
 
-`screenPoint` is in logical pixels relative to the map widget (Android's
-physical pixels are divided by the device pixel ratio), so it can position a
-`Positioned` card over the same view.
+## Reuse contract
 
-Tap resolution honours catalog order: the JSON `layers` array is bottom-to-top
-for drawing, so taps walk it reversed and the topmost tappable hit wins. Hidden
-layers render nothing and are skipped; `tappable: false` layers are never
-queried. Layers created at runtime (fetched GeoJSON markers) register through
-`MapLayerService.registerRuntimeLayers` and are tapped before catalog layers.
+- **Imports:** Flutter, `maplibre_gl`, `equatable` only. Never app code,
+  never DI annotations — construct the controller/service directly.
+- **Logging:** pass a `MapLogger` (`NoopMapLogger` in tests, app adapts its
+  own logger). Catalog data (`catalog.v1.json`) stays in the app.
+- **Example:** `example/` is a runnable catalog + controller + layer panel.

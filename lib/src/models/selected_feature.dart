@@ -3,13 +3,17 @@ import 'package:equatable/equatable.dart';
 import 'map_point.dart';
 
 /// A tapped map feature: which layer it came from, where the user tapped, and
-/// its stringified GeoJSON properties. Produced by [MapLayerService.featureAt]
-/// and delivered through `MapView.onTapResolved`.
+/// its GeoJSON properties. Produced by [MapLayerService.featureAt] and
+/// delivered through `MapView.onTapResolved` / `MapForgeView.onTap`.
+///
+/// Property values keep their JSON types (numbers stay numbers, booleans stay
+/// booleans) so screens do not have to re-parse `'42'` into `42`.
 class SelectedFeature extends Equatable {
   const SelectedFeature({
     required this.layerId,
     required this.point,
     this.layerLabel,
+    this.featureId,
     this.properties = const {},
   });
 
@@ -18,10 +22,14 @@ class SelectedFeature extends Equatable {
   /// Presentation-friendly layer name from the catalog, when declared.
   final String? layerLabel;
 
+  /// Native feature id when the source exposes one (`promoteId`/GeoJSON `id`).
+  final Object? featureId;
+
   /// Geographic coordinates of the tap that selected this feature.
   final MapPoint point;
 
-  final Map<String, String> properties;
+  /// Raw GeoJSON properties, types preserved.
+  final Map<String, Object?> properties;
 
   /// Catalog label when present, otherwise the raw layer id.
   String get displayLabel {
@@ -33,11 +41,20 @@ class SelectedFeature extends Equatable {
   String get title {
     for (final key in const ['name', 'title']) {
       final value = properties[key];
-      if (value != null && value.isNotEmpty) return value;
+      if (value == null) continue;
+      final text = '$value';
+      if (text.isNotEmpty) return text;
     }
     return displayLabel;
   }
 
   @override
-  List<Object?> get props => [layerId, layerLabel, point, properties, displayLabel];
+  List<Object?> get props => [
+    layerId,
+    layerLabel,
+    featureId,
+    point,
+    properties,
+    displayLabel,
+  ];
 }

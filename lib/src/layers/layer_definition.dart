@@ -281,17 +281,34 @@ class LayerDefinition extends Equatable {
   /// Sourceless kinds skip the source step entirely.
   bool get needsSource => source != null;
 
-  /// Copy with overridden paint and/or source. Used by opacity updates, which
-  /// re-add the layer since the plugin exposes no paint setters, and by
-  /// runtime layers whose GeoJSON payload changes between renders.
+  /// Copy with overridden paint and/or source. Used by runtime updates
+  /// (opacity, colour, size) and by runtime layers whose GeoJSON payload
+  /// changes between renders.
   LayerDefinition copyWith({
     LayerSource? source,
     bool? visible,
+    String? label,
+    bool? tappable,
+    // Line paint.
+    String? lineColor,
+    double? lineWidth,
     double? lineOpacity,
+    // Circle paint.
+    double? circleRadius,
+    String? circleColor,
+    String? circleStrokeColor,
+    double? circleStrokeWidth,
     double? circleOpacity,
+    // Raster paint.
     double? rasterOpacity,
+    // Symbol paint.
+    String? textColor,
+    double? textSize,
     double? textOpacity,
+    double? iconSize,
     double? iconOpacity,
+    // Fill paint.
+    dynamic fillColor,
     double? fillOpacity,
     double? fillExtrusionOpacity,
     double? hillshadeExaggeration,
@@ -310,31 +327,31 @@ class LayerDefinition extends Equatable {
       source: source ?? this.source,
       eager: eager,
       visible: visible ?? this.visible,
-      label: label,
+      label: label ?? this.label,
       toggleable: toggleable,
-      tappable: tappable,
+      tappable: tappable ?? this.tappable,
       belowLayerId: belowLayerId,
       sourceLayer: sourceLayer,
       minzoom: minzoom,
       maxzoom: maxzoom,
-      lineColor: lineColor,
-      lineWidth: lineWidth,
+      lineColor: lineColor ?? this.lineColor,
+      lineWidth: lineWidth ?? this.lineWidth,
       lineOpacity: lineOpacity ?? this.lineOpacity,
-      circleRadius: circleRadius,
-      circleColor: circleColor,
-      circleStrokeColor: circleStrokeColor,
-      circleStrokeWidth: circleStrokeWidth,
+      circleRadius: circleRadius ?? this.circleRadius,
+      circleColor: circleColor ?? this.circleColor,
+      circleStrokeColor: circleStrokeColor ?? this.circleStrokeColor,
+      circleStrokeWidth: circleStrokeWidth ?? this.circleStrokeWidth,
       circleOpacity: circleOpacity ?? this.circleOpacity,
       rasterOpacity: rasterOpacity ?? this.rasterOpacity,
       textField: textField,
-      textSize: textSize,
-      textColor: textColor,
+      textSize: textSize ?? this.textSize,
+      textColor: textColor ?? this.textColor,
       iconImage: iconImage,
-      iconSize: iconSize,
+      iconSize: iconSize ?? this.iconSize,
       iconAsset: iconAsset,
       textOpacity: textOpacity ?? this.textOpacity,
       iconOpacity: iconOpacity ?? this.iconOpacity,
-      fillColor: fillColor,
+      fillColor: fillColor ?? this.fillColor,
       fillOpacity: fillOpacity ?? this.fillOpacity,
       fillExtrusionColor: fillExtrusionColor,
       fillExtrusionHeight: fillExtrusionHeight,
@@ -377,13 +394,26 @@ class LayerDefinition extends Equatable {
 
 /// Per-group load outcome: failures are isolated, never abort siblings.
 class MapLayersResult extends Equatable {
-  const MapLayersResult({this.applied = const [], this.failed = const []});
+  const MapLayersResult({
+    this.applied = const [],
+    this.failed = const [],
+    this.errors = const {},
+  });
 
   final List<String> applied;
+
+  /// Ids of layers that could not be applied.
   final List<String> failed;
+
+  /// Failure cause per failed layer id, so the owning app can surface why a
+  /// layer is missing instead of only logging it.
+  final Map<String, Object> errors;
 
   bool get allReady => failed.isEmpty;
 
+  /// Cause for one failed layer, or null when it applied.
+  Object? errorFor(String layerId) => errors[layerId];
+
   @override
-  List<Object?> get props => [applied, failed];
+  List<Object?> get props => [applied, failed, errors];
 }

@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../models/map_point.dart';
+import '../models/screen_config.dart';
+import '../state/map_view_state.dart';
 import 'layer_catalog.dart';
 import 'layer_definition.dart';
 
@@ -16,33 +19,67 @@ import 'layer_definition.dart';
 ///
 /// The catalog JSON itself stays in the owning app (e.g.
 /// `assets/map/catalog.v1.json`); this class only parses it.
-class AssetLayerCatalog implements LayerCatalog {
+class AssetLayerCatalog implements LayerCatalog, ScreenCatalog {
   AssetLayerCatalog({
     this.catalogPath = 'assets/map/catalog.v1.json',
+    this.strictKeys = false,
     AssetBundle? bundle,
   }) : _bundle = bundle ?? rootBundle;
 
   final String catalogPath;
   final AssetBundle _bundle;
 
-  List<LayerDefinition>? _cache;
+  /// When true, unknown layer/source/paint/screen keys fail at load instead of
+  /// being silently ignored. Off by default so an existing catalog keeps
+  /// working; enable it while authoring to catch typos such as `lineColour`.
+  final bool strictKeys;
+
+  ParsedCatalog? _parsed;
 
   /// Loads the JSON asset, substitutes variables, and returns the joined
-  /// definitions. The result is cached for the process lifetime; catalog
-  /// edits require an app restart to take effect.
+  /// definitions. The parse is cached for the process lifetime; call
+  /// [invalidate] after swapping the asset.
   @override
-  Future<List<LayerDefinition>> load() async {
-    final cached = _cache;
+  Future<List<LayerDefinition>> load() async =>
+      (await _ensureParsed()).definitions;
+
+  /// Returns the named `screens` entry, or null when absent.
+  @override
+  Future<ScreenConfig?> screen(String name) async =>
+      (await _ensureParsed()).screens[name];
+
+  /// Drops the cached parse so the next [load]/[screen] re-reads the asset.
+  void invalidate() => _parsed = null;
+
+  Future<ParsedCatalog> _ensureParsed() async {
+    final cached = _parsed;
     if (cached != null) return cached;
     final raw = await _bundle.loadString(catalogPath);
-    final defs = joinCatalog(catalogDoc: jsonDecode(raw));
-    _cache = defs;
-    return defs;
+    final parsed = parseCatalog(
+      catalogDoc: jsonDecode(raw),
+      strictKeys: strictKeys,
+    );
+    _parsed = parsed;
+    return parsed;
   }
 
   /// Joins a raw decoded catalog document into validated definitions. Pure
   /// and directly unit-testable (no asset bundle needed).
-  static List<LayerDefinition> joinCatalog({required dynamic catalogDoc}) {
+  static List<LayerDefinition> joinCatalog({
+    required dynamic catalogDoc,
+    bool strictKeys = false,
+  }) {
+    return parseCatalog(
+      catalogDoc: catalogDoc,
+      strictKeys: strictKeys,
+    ).definitions;
+  }
+
+  /// Parses a raw decoded catalog into definitions plus per-screen configs.
+  static ParsedCatalog parseCatalog({
+    required dynamic catalogDoc,
+    bool strictKeys = false,
+  }) {
     if (catalogDoc is! Map<String, dynamic>) {
       throw const FormatException('Catalog root must be an object');
     }
@@ -60,6 +97,7 @@ class AssetLayerCatalog implements LayerCatalog {
         sources,
         sourceScopes,
         scope: 'shared',
+        strictKeys: strictKeys,
       );
     }
 
@@ -82,6 +120,7 @@ class AssetLayerCatalog implements LayerCatalog {
           sources,
           sourceScopes,
           scope: name,
+          strictKeys: strictKeys,
         );
       }
       final layers = section['layers'];
@@ -95,14 +134,205 @@ class AssetLayerCatalog implements LayerCatalog {
             sources,
             sourceScopes,
             feature: name,
+            strictKeys: strictKeys,
           ),
         );
       }
     }
     _assertUniqueIds(defs);
     _assertBelowRefsExist(defs);
-    return defs;
+    return ParsedCatalog(
+      definitions: defs,
+      screens: _parseScreens(
+        catalogDoc['screens'],
+        variables,
+        strictKeys: strictKeys,
+      ),
+    );
   }
+
+  /// Parses the optional `screens` object into per-screen configs. Absent or
+  /// null means no screens are declared (screens fall back to eager layers).
+  static Map<String, ScreenConfig> _parseScreens(
+    dynamic node,
+    Map<String, String> variables, {
+    required bool strictKeys,
+  }) {
+    if (node == null) return const {};
+    if (node is! Map<String, dynamic>) {
+      throw const FormatException('"screens" must be an object');
+    }
+    final screens = <String, ScreenConfig>{};
+    for (final entry in node.entries) {
+      final name = entry.key;
+      final value = _substitute(entry.value, variables);
+      if (value is! Map<String, dynamic>) {
+        throw FormatException('Screen "$name" must be an object');
+      }
+      if (strictKeys) {
+        _assertKnownKeys(value, _screenKeys, 'Screen "$name"');
+      }
+      screens[name] = ScreenConfig(
+        name: name,
+        camera: _parseCamera(
+          value['camera'],
+          screen: name,
+          strictKeys: strictKeys,
+        ),
+        minZoom: _optionalDouble(value['minZoom'], 'Screen "$name" minZoom'),
+        maxZoom: _optionalDouble(value['maxZoom'], 'Screen "$name" maxZoom'),
+        features: _stringList(value['features'], 'Screen "$name" features'),
+        groups: _stringList(value['groups'], 'Screen "$name" groups'),
+      );
+    }
+    return screens;
+  }
+
+  /// Parses `camera: { center: [lng, lat], zoom, tilt, bearing }`. Missing
+  /// fields fall back to [MapViewState] defaults.
+  static MapViewState _parseCamera(
+    dynamic node, {
+    required String screen,
+    required bool strictKeys,
+  }) {
+    if (node == null) return const MapViewState();
+    if (node is! Map<String, dynamic>) {
+      throw FormatException('Screen "$screen" camera must be an object');
+    }
+    if (strictKeys) {
+      _assertKnownKeys(node, _cameraKeys, 'Screen "$screen" camera');
+    }
+    var camera = const MapViewState();
+    final center = node['center'];
+    if (center != null) {
+      if (center is! List ||
+          center.length != 2 ||
+          center.any((value) => value is! num)) {
+        throw FormatException(
+          'Screen "$screen" camera.center must be [longitude, latitude]',
+        );
+      }
+      camera = camera.copyWith(
+        center: MapPoint(
+          latitude: (center[1] as num).toDouble(),
+          longitude: (center[0] as num).toDouble(),
+        ),
+      );
+    }
+    return camera.copyWith(
+      zoom: _optionalDouble(node['zoom'], 'Screen "$screen" camera.zoom'),
+      tilt: _optionalDouble(node['tilt'], 'Screen "$screen" camera.tilt'),
+      bearing: _optionalDouble(
+        node['bearing'],
+        'Screen "$screen" camera.bearing',
+      ),
+    );
+  }
+
+  /// Reads an optional number, failing with the field name instead of a
+  /// silent default when the catalog holds a non-numeric value.
+  static double? _optionalDouble(dynamic value, String where) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    throw FormatException('$where must be a number');
+  }
+
+  static List<String> _stringList(dynamic node, String where) {
+    if (node == null) return const [];
+    if (node is! List || node.any((value) => value is! String)) {
+      throw FormatException('$where must be a list of strings');
+    }
+    return List.unmodifiable(node.cast<String>());
+  }
+
+  static void _assertKnownKeys(
+    Map<String, dynamic> map,
+    Set<String> allowed,
+    String where,
+  ) {
+    final unknown = map.keys.where((key) => !allowed.contains(key)).toList();
+    if (unknown.isNotEmpty) {
+      throw FormatException('$where has unknown key(s): ${unknown.join(', ')}');
+    }
+  }
+
+  static const _layerKeys = {
+    'id',
+    'sourceId',
+    'group',
+    'kind',
+    'paint',
+    'eager',
+    'visible',
+    'label',
+    'toggleable',
+    'tappable',
+    'belowLayerId',
+    'sourceLayer',
+    'minzoom',
+    'maxzoom',
+  };
+
+  static const _paintKeys = {
+    'lineColor',
+    'lineWidth',
+    'lineOpacity',
+    'circleRadius',
+    'circleColor',
+    'circleStrokeColor',
+    'circleStrokeWidth',
+    'circleOpacity',
+    'rasterOpacity',
+    'textField',
+    'textSize',
+    'textColor',
+    'iconImage',
+    'iconSize',
+    'textOpacity',
+    'iconOpacity',
+    'iconAsset',
+    'fillColor',
+    'fillOpacity',
+    'fillExtrusionColor',
+    'fillExtrusionHeight',
+    'fillExtrusionBase',
+    'fillExtrusionOpacity',
+    'hillshadeExaggeration',
+    'hillshadeShadowColor',
+    'hillshadeHighlightColor',
+    'hillshadeAccentColor',
+    'colorReliefColor',
+    'colorReliefOpacity',
+    'backgroundColor',
+    'backgroundOpacity',
+    'heatmapRadius',
+    'heatmapOpacity',
+    'heatmapWeight',
+    'heatmapColor',
+    'heatmapIntensity',
+  };
+
+  static const _sourceKeys = {
+    'type',
+    'tiles',
+    'tileSize',
+    'attribution',
+    'scheme',
+    'encoding',
+    'maxzoom',
+    'url',
+    'data',
+  };
+
+  static const _screenKeys = {
+    'camera',
+    'minZoom',
+    'maxZoom',
+    'features',
+    'groups',
+  };
+
+  static const _cameraKeys = {'center', 'zoom', 'tilt', 'bearing'};
 
   /// Parses one sources node into [sources], keyed by source id. A redeclared
   /// id fails fast: shadowing a shared source from a feature section (or
@@ -113,6 +343,7 @@ class AssetLayerCatalog implements LayerCatalog {
     Map<String, LayerSource> sources,
     Map<String, String> sourceScopes, {
     required String scope,
+    required bool strictKeys,
   }) {
     if (node is! Map<String, dynamic>) {
       throw FormatException('Scope "$scope" is missing "sources"');
@@ -126,6 +357,7 @@ class AssetLayerCatalog implements LayerCatalog {
       sources[entry.key] = _parseSource(
         _substitute(entry.value, variables) as Map<String, dynamic>,
         sourceId: entry.key,
+        strictKeys: strictKeys,
       );
       sourceScopes[entry.key] = scope;
     }
@@ -171,11 +403,19 @@ class AssetLayerCatalog implements LayerCatalog {
     Map<String, LayerSource> sources,
     Map<String, String> sourceScopes, {
     required String feature,
+    required bool strictKeys,
   }) {
     if (node is! Map<String, dynamic>) {
       throw const FormatException('Layer entry must be an object');
     }
     final map = node;
+    if (strictKeys) {
+      _assertKnownKeys(
+        map,
+        _layerKeys,
+        'Feature "$feature", layer "${map['id'] ?? '?'}"',
+      );
+    }
     String str(String key, {bool required = true}) {
       final v = map[key];
       if (v is String) return v;
@@ -197,9 +437,19 @@ class AssetLayerCatalog implements LayerCatalog {
       final other => throw FormatException('Unknown layer kind "$other"'),
     };
     final paint = map['paint'];
+    if (paint != null && paint is! Map<String, dynamic>) {
+      throw FormatException('Layer "${map['id']}" paint must be an object');
+    }
     final paintMap = paint is Map<String, dynamic>
         ? paint
         : <String, dynamic>{};
+    if (strictKeys && paintMap.isNotEmpty) {
+      _assertKnownKeys(
+        paintMap,
+        _paintKeys,
+        'Feature "$feature", layer "${map['id']}", paint',
+      );
+    }
     double? paintNum(String key) => (paintMap[key] as num?)?.toDouble();
 
     final sourceId = str('sourceId');
@@ -269,7 +519,11 @@ class AssetLayerCatalog implements LayerCatalog {
       heatmapOpacity: paintNum('heatmapOpacity'),
       heatmapColor: _paintColor(paintMap, 'heatmapColor', layerId: str('id')),
       heatmapIntensity: paintNum('heatmapIntensity'),
-      heatmapWeight: _paintExpression(paintMap, 'heatmapWeight', layerId: str('id')),
+      heatmapWeight: _paintExpression(
+        paintMap,
+        'heatmapWeight',
+        layerId: str('id'),
+      ),
     );
   }
 
@@ -300,6 +554,7 @@ class AssetLayerCatalog implements LayerCatalog {
       'Layer "$layerId": "$key" must be a color string or a style expression list',
     );
   }
+
   static dynamic _paintExpression(
     Map<String, dynamic> paintMap,
     String key, {
@@ -325,8 +580,12 @@ class AssetLayerCatalog implements LayerCatalog {
   static LayerSource _parseSource(
     Map<String, dynamic> source, {
     required String sourceId,
+    required bool strictKeys,
   }) {
     try {
+      if (strictKeys) {
+        _assertKnownKeys(source, _sourceKeys, 'Source "$sourceId"');
+      }
       return switch (source['type']) {
         'rasterTiles' => RasterTilesSource(
           tiles: (source['tiles'] as List).map((e) => '$e').toList(),
@@ -372,7 +631,9 @@ class AssetLayerCatalog implements LayerCatalog {
     groupedDefs.forEach((feature, definitions) {
       final ids = definitions.map((d) => d.id).toList();
       if (ids.toSet().length != ids.length) {
-        throw FormatException('Duplicate layer ids in feature $feature in catalog: $ids');
+        throw FormatException(
+          'Duplicate layer ids in feature $feature in catalog: $ids',
+        );
       }
     });
   }
@@ -390,4 +651,13 @@ class AssetLayerCatalog implements LayerCatalog {
       }
     }
   }
+}
+
+/// One parsed catalog: every joined [LayerDefinition] plus the optional
+/// per-screen configs declared under `screens`.
+class ParsedCatalog {
+  const ParsedCatalog({required this.definitions, required this.screens});
+
+  final List<LayerDefinition> definitions;
+  final Map<String, ScreenConfig> screens;
 }

@@ -1,7 +1,7 @@
 name: map_forge_example
 description: Minimal MapForge embedding demo.
 publish_to: none
-version: 0.1.0
+version: 0.2.0
 
 environment:
   sdk: ^3.13.2
@@ -19,3 +19,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/map/catalog.v1.json

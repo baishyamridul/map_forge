@@ -9,6 +9,7 @@
 library;
 
 export 'src/commands/map_commands.dart';
+export 'src/controller/map_forge_controller.dart';
 export 'src/layers/asset_layer_catalog.dart';
 export 'src/layers/layer_catalog.dart';
 export 'src/layers/layer_definition.dart';
@@ -17,6 +18,8 @@ export 'src/logging/map_logger.dart';
 export 'src/models/map_bounding_box.dart';
 export 'src/models/map_point.dart';
 export 'src/models/map_tap_result.dart';
+export 'src/models/screen_config.dart';
 export 'src/models/selected_feature.dart';
 export 'src/state/map_view_state.dart';
+export 'src/view/map_forge_view.dart';
 export 'src/view/map_view.dart';
