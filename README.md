@@ -33,6 +33,14 @@ lib/
     logging/map_logger.dart         # MapLogger iface + Noop/Debug impls
 ```
 
+## Documentation
+
+The full integration guide is a standalone HTML file, kept offline-friendly:
+
+- [`doc/index.html`](doc/index.html) — install, catalog reference, layer and
+  camera walkthroughs, device location, low-level API, recipes, API tables,
+  troubleshooting, and FAQ. Open it in a browser.
+
 ## Install
 
 Local path (swap for `git:` when published):

@@ -1,0 +1,2391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MapForge — Practical Integration Guide</title>
+<meta name="description" content="A practical, complete guide to integrating the MapForge MapLibre kit into any Flutter app.">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #eef2f7;
+  --text: #0f172a;
+  --muted: #55637a;
+  --border: #dfe6ef;
+  --accent: #0f766e;
+  --accent-2: #0d9488;
+  --accent-soft: #e6f4f1;
+  --code-bg: #0b1220;
+  --code-text: #dce7f5;
+  --note: #2563eb;
+  --note-soft: #eaf1ff;
+  --tip: #0f766e;
+  --tip-soft: #e6f4f1;
+  --warn: #b45309;
+  --warn-soft: #fff4e5;
+  --danger: #b91c1c;
+  --danger-soft: #feecec;
+  --shadow: 0 12px 30px rgba(15, 23, 42, .08);
+  --radius: 14px;
+  --sidebar-w: 292px;
+  --maxw: 980px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #070d18;
+    --surface: #0e1626;
+    --surface-2: #131e31;
+    --text: #e6edf7;
+    --muted: #93a4bd;
+    --border: #1e2c44;
+    --accent: #2dd4bf;
+    --accent-2: #5eead4;
+    --accent-soft: #0c2726;
+    --code-bg: #060b14;
+    --code-text: #dbe6f4;
+    --note: #7aa2ff;
+    --note-soft: #101c33;
+    --tip: #2dd4bf;
+    --tip-soft: #0b2422;
+    --warn: #fbbf24;
+    --warn-soft: #2a1f0d;
+    --danger: #f87171;
+    --danger-soft: #2a1214;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 16.5px;
+  line-height: 1.68;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { color: var(--accent-2); }
+.skip {
+  position: absolute; left: -999px; top: 0; z-index: 99;
+  background: var(--accent); color: #fff; padding: 10px 16px; border-radius: 0 0 10px 0;
+}
+.skip:focus { left: 0; }
+.layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  max-width: 1460px;
+  margin: 0 auto;
+}
+/* Sidebar */
+.sidebar {
+  position: sticky; top: 0; align-self: start;
+  height: 100vh; overflow-y: auto;
+  padding: 28px 22px 40px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.logo {
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), #0ea5e9);
+  display: grid; place-items: center;
+  color: #fff; font-weight: 800; font-size: 16px; letter-spacing: -.04em;
+  box-shadow: 0 6px 18px rgba(13, 148, 136, .25);
+}
+.brand-name { font-weight: 750; letter-spacing: -.02em; font-size: 17px; }
+.brand-sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.version-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 14px 0 18px;
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 12px; font-weight: 650; letter-spacing: .02em;
+}
+.version-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.toc-label {
+  font-size: 11px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); margin: 6px 0 8px 10px;
+}
+.toc { display: flex; flex-direction: column; gap: 1px; }
+.toc a {
+  display: block; padding: 6px 10px; border-radius: 8px;
+  color: var(--muted); text-decoration: none; font-size: 13.5px;
+  border-left: 2px solid transparent;
+}
+.toc a:hover { color: var(--text); background: var(--surface-2); }
+.toc a.active {
+  color: var(--accent); background: var(--accent-soft);
+  border-left-color: var(--accent); font-weight: 650;
+}
+.toc .toc-gap { height: 10px; }
+.sidebar-note {
+  margin-top: 26px; padding: 12px;
+  border: 1px dashed var(--border); border-radius: 10px;
+  color: var(--muted); font-size: 12px; line-height: 1.55;
+}
+/* Content */
+main { padding: 54px 48px 90px; max-width: calc(var(--maxw) + 96px); }
+.hero {
+  position: relative; overflow: hidden;
+  background: radial-gradient(1200px 400px at 10% -10%, rgba(13,148,136,.22), transparent 60%), var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 46px 44px 40px;
+  box-shadow: var(--shadow);
+}
+.hero::after {
+  content: ""; position: absolute; right: -60px; top: -60px; width: 240px; height: 240px;
+  border-radius: 50%; border: 42px solid rgba(13, 148, 136, .10);
+}
+.eyebrow {
+  display: inline-block; font-size: 12px; font-weight: 750;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--accent);
+  margin-bottom: 14px;
+}
+.hero h1 {
+  margin: 0 0 14px; font-size: clamp(32px, 4vw, 46px);
+  line-height: 1.12; letter-spacing: -.03em; font-weight: 800;
+}
+.hero p { margin: 0; max-width: 680px; color: var(--muted); font-size: 17.5px; }
+.hero-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  color: var(--muted); font-size: 12.5px; font-weight: 600;
+}
+section { scroll-margin-top: 24px; margin: 0 0 64px; }
+section > h2 {
+  margin: 0 0 8px; font-size: 30px; line-height: 1.25;
+  letter-spacing: -.025em; font-weight: 780;
+}
+section > .lede { margin: 0 0 24px; color: var(--muted); font-size: 17px; max-width: 780px; }
+h3 { margin: 34px 0 10px; font-size: 20.5px; letter-spacing: -.015em; }
+h4 { margin: 24px 0 8px; font-size: 16.5px; }
+p { margin: 12px 0; }
+ul, ol { margin: 12px 0; padding-left: 24px; }
+li { margin: 7px 0; }
+li > ul, li > ol { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 42px 0; }
+strong { font-weight: 680; }
+small { font-size: 13px; }
+code {
+  font-family: var(--mono); font-size: .88em;
+  background: var(--surface-2); border: 1px solid var(--border);
+  padding: 2px 5px; border-radius: 6px;
+}
+h2 code, h3 code, td code, li code, p code { word-break: break-word; }
+/* Callouts */
+.callout {
+  position: relative; margin: 20px 0; padding: 16px 18px 16px 18px;
+  border: 1px solid var(--border); border-left: 4px solid var(--note);
+  border-radius: 12px; background: var(--note-soft);
+}
+.callout .callout-title {
+  display: block; font-size: 12px; font-weight: 800; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--note); margin-bottom: 4px;
+}
+.callout p:first-of-type { margin-top: 0; }
+.callout p:last-child { margin-bottom: 0; }
+.callout.tip { border-left-color: var(--tip); background: var(--tip-soft); }
+.callout.tip .callout-title { color: var(--tip); }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.callout.warn .callout-title { color: var(--warn); }
+.callout.danger { border-left-color: var(--danger); background: var(--danger-soft); }
+.callout.danger .callout-title { color: var(--danger); }
+/* Code blocks */
+.code {
+  margin: 18px 0; background: var(--code-bg); border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.07); overflow: hidden;
+  box-shadow: 0 8px 22px rgba(2, 8, 20, .18);
+}
+.code > header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 14px; background: rgba(255,255,255,.03);
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  color: #8ea3bf; font-size: 11px; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.code pre {
+  margin: 0; padding: 16px 18px; overflow-x: auto;
+  font-size: 13.5px; line-height: 1.62; tab-size: 2;
+}
+.code code {
+  background: none; border: 0; padding: 0; border-radius: 0;
+  color: var(--code-text); font-family: var(--mono); white-space: pre;
+}
+.copy {
+  appearance: none; border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.04); color: #a9bdd6;
+  font: 600 11px var(--sans); letter-spacing: .04em;
+  padding: 4px 9px; border-radius: 7px; cursor: pointer;
+}
+.copy:hover { background: rgba(255,255,255,.10); color: #fff; }
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 18px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 14.2px; }
+th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+th {
+  background: var(--surface-2); color: var(--muted);
+  font-size: 11.5px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase;
+  white-space: nowrap;
+}
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+td code { white-space: nowrap; }
+/* Cards & grids */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 20px 0; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 20px 0; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px;
+}
+.card h4 { margin: 0 0 6px; }
+.card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+.card .card-kicker {
+  display: inline-block; margin-bottom: 8px; font-size: 11px; font-weight: 750;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
+}
+/* Flow diagram */
+.flow {
+  display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px;
+  padding: 18px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); margin: 20px 0;
+}
+.flow-col { display: flex; flex-direction: column; gap: 10px; flex: 1 1 180px; }
+.node {
+  border: 1px solid var(--border); background: var(--surface-2);
+  border-radius: 10px; padding: 10px 12px; font-size: 13.5px;
+}
+.node strong { display: block; font-size: 13.5px; }
+.node span { color: var(--muted); font-size: 12.5px; }
+.arrow {
+  align-self: center; color: var(--muted); font-size: 18px; padding: 0 2px;
+  flex: 0 0 auto;
+}
+.flow-caption { margin: -6px 0 20px; color: var(--muted); font-size: 13px; }
+/* Steps */
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 20px 0; }
+.steps > li {
+  counter-increment: step; position: relative;
+  padding: 0 0 22px 52px; margin: 0;
+}
+.steps > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 1px;
+  width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-weight: 750; font-size: 14px;
+}
+.steps > li::after {
+  content: ""; position: absolute; left: 15.5px; top: 36px; bottom: 4px;
+  width: 1px; background: var(--border);
+}
+.steps > li:last-child::after { display: none; }
+.steps h4 { margin: 4px 0 6px; }
+.steps p { margin: 0 0 8px; color: var(--muted); }
+/* Misc */
+.kbd-row { display: flex; flex-wrap: wrap; gap: 16px; margin: 18px 0 6px; }
+.stat { flex: 1 1 160px; border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; }
+.stat b { display: block; font-size: 19px; letter-spacing: -.02em; }
+.stat span { color: var(--muted); font-size: 13px; }
+.anchor { color: var(--border); text-decoration: none; margin-left: 8px; font-weight: 400; }
+h2:hover .anchor, h3:hover .anchor { color: var(--accent); }
+.muted { color: var(--muted); }
+.two-col { columns: 2; column-gap: 34px; }
+@media (max-width: 820px) { .two-col { columns: 1; } }
+footer {
+  margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--border);
+  color: var(--muted); font-size: 13px;
+}
+.mobile-bar { display: none; }
+/* Responsive */
+@media (max-width: 1040px) {
+  .layout { display: block; }
+  .sidebar {
+    position: static; height: auto; border-right: 0;
+    border-bottom: 1px solid var(--border); padding: 18px 18px 12px;
+  }
+  .brand-sub, .sidebar-note, .version-pill { display: none; }
+  .toc { flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 6px; }
+  .toc .toc-gap { display: none; }
+  .toc a { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; font-size: 13px; }
+  .toc a.active { border-bottom-color: var(--accent); }
+  .toc-label { display: none; }
+  main { padding: 30px 20px 70px; max-width: none; }
+  .hero { padding: 30px 22px; border-radius: 16px; }
+}
+@media print {
+  .sidebar, .topbar, .copy, .skip { display: none !important; }
+  .layout { display: block; }
+  main { padding: 0; max-width: none; }
+  body { background: #fff; color: #000; font-size: 11pt; }
+  section { margin-bottom: 28px; page-break-inside: avoid; }
+  .code { box-shadow: none; border: 1px solid #ccc; }
+  a { color: #000; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#overview">Skip to content</a>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">MF</div>
+      <div>
+        <div class="brand-name">MapForge</div>
+        <div class="brand-sub">Flutter integration guide</div>
+      </div>
+    </div>
+    <div class="version-pill">v0.6.0</div>
+
+    <div class="toc-label">Getting started</div>
+    <nav class="toc">
+      <a href="#overview">Overview</a>
+      <a href="#install">Install &amp; platform setup</a>
+      <a href="#quick-start">Quick start</a>
+      <a href="#mental-model">Mental model</a>
+      <div class="toc-gap"></div>
+      <div class="toc-label">Core concepts</div>
+      <a href="#catalog">The JSON catalog</a>
+      <a href="#screens">Screens &amp; scoping</a>
+      <a href="#layers">Layers at runtime</a>
+      <a href="#camera">Camera &amp; commands</a>
+      <a href="#taps">Taps &amp; long-press</a>
+      <a href="#location">Device location</a>
+      <div class="toc-gap"></div>
+      <div class="toc-label">Going further</div>
+      <a href="#multiple-maps">Multiple maps &amp; swapping</a>
+      <a href="#low-level">Low-level API</a>
+      <a href="#architecture">Architecture &amp; DI</a>
+      <a href="#performance">Performance checklist</a>
+      <a href="#testing">Testing</a>
+      <a href="#recipes">Recipes</a>
+      <div class="toc-gap"></div>
+      <div class="toc-label">Reference</div>
+      <a href="#api">API reference</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+      <a href="#faq">Compatibility &amp; FAQ</a>
+    </nav>
+
+    <div class="sidebar-note">
+      This guide is a standalone HTML file. Keep it next to the package and open
+      it in any browser — no server, fonts, or network required.
+    </div>
+  </aside>
+
+  <main id="main">
+    <header class="hero">
+      <span class="eyebrow">Integration guide</span>
+      <h1>Ship a MapLibre map in Flutter without rewriting the plumbing.</h1>
+      <p>
+        MapForge gives you one controller per screen, a JSON catalog for layers,
+        typed taps, camera commands, and a native map view that stays out of your
+        way. This guide takes you from an empty project to a production-shaped
+        map screen — and explains the trade-offs on the way.
+      </p>
+      <div class="hero-pills">
+        <span class="pill">Flutter 3.29+</span>
+        <span class="pill">Dart ^3.13.2</span>
+        <span class="pill">Android API 21+</span>
+        <span class="pill">iOS 13+</span>
+        <span class="pill">Web (WebGL2)</span>
+        <span class="pill">maplibre_gl 0.27.1</span>
+      </div>
+    </header>
+
+    <section id="overview">
+      <h2>Overview <a class="anchor" href="#overview" aria-label="Link to Overview">#</a></h2>
+      <p class="lede">
+        MapForge is a map kit, not a map SDK. The heavy lifting (tiles, gestures,
+        rendering, user location) is done by <code>maplibre_gl</code> and the
+        native MapLibre engines. MapForge owns the glue you would otherwise
+        rewrite for every screen.
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <span class="card-kicker">MapForge owns</span>
+          <h4>The plumbing</h4>
+          <p>
+            The native controller lifecycle, camera command stream, camera
+            snapshots, catalog parsing, layer application order, per-layer
+            failure isolation, tap hit-testing, and location-follow commands.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-kicker">Your app owns</span>
+          <h4>The product</h4>
+          <p>
+            The style URL, the catalog JSON, screens and navigation, permission
+            prompts and dialogs, branding, analytics, and dependency injection.
+          </p>
+        </div>
+      </div>
+
+      <h3>What you get</h3>
+      <ul>
+        <li><strong>Controller-first screens.</strong> One <code>MapForgeController</code> plus one <code>MapForgeView</code> is a working map with layers, camera, and taps.</li>
+        <li><strong>Data-driven layers.</strong> Sources and layers live in a grouped JSON asset. Adding layer #31 is a JSON entry, not a Dart change.</li>
+        <li><strong>Intent-based camera.</strong> UI emits commands (<code>animateTo</code>, <code>control</code>, <code>resetCamera</code>); the view translates them into native calls.</li>
+        <li><strong>Typed taps.</strong> Get geographic coordinates, view-local screen coordinates, and the topmost feature with GeoJSON property types preserved.</li>
+        <li><strong>Failure isolation.</strong> A dead tile host fails its own layer only; the rest of the map keeps working and the UI can explain why.</li>
+        <li><strong>Escape hatch included.</strong> Drop to <code>MapView</code> + <code>MapLayerService</code> when you need direct control or a Bloc/Cubit command bus.</li>
+      </ul>
+
+      <h3>Two levels of API</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Use case</th><th>Use</th><th>Why</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Normal app screens — one map, catalog layers, toggles, taps</td>
+              <td><code>MapForgeController</code> + <code>MapForgeView</code></td>
+              <td>Least code. The whole lifecycle and state live in the controller.</td>
+            </tr>
+            <tr>
+              <td>Existing Bloc/Cubit command bus, custom setup order, direct native access</td>
+              <td><code>MapView</code> + <code>MapLayerService</code></td>
+              <td>You keep the state architecture; MapForge only translates commands and applies layers.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout tip">
+        <span class="callout-title">Read this first</span>
+        <p>
+          If you only remember three things: <strong>register the catalog asset</strong>,
+          <strong>create one controller per live map</strong>, and
+          <strong>dispose that controller with the screen</strong>. The rest of
+          this guide is detail around those three rules.
+        </p>
+      </div>
+
+      <h3>Package anatomy</h3>
+      <div class="code">
+        <header><span>text</span><button class="copy" type="button">Copy</button></header>
+<pre><code>map_forge/
+  lib/map_forge.dart                  # the only supported import
+  lib/src/
+    controller/map_forge_controller.dart   # per-screen state + commands
+    view/map_forge_view.dart               # controller-driven map widget
+    view/map_view.dart                     # raw, low-level map widget
+    state/map_view_state.dart              # camera snapshot + helpers
+    commands/map_commands.dart             # sealed MapCommand family
+    layers/asset_layer_catalog.dart        # JSON parser + validator
+    layers/layer_definition.dart           # LayerDefinition / Kind / Source
+    layers/map_layer_service.dart          # serialized layer applicator
+    models/                                # MapPoint, MapTapResult, SelectedFeature…
+    logging/map_logger.dart                # MapLogger + Noop/Debug impls
+  example/                                 # runnable demo app + catalog</code></pre>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Install &amp; platform setup <a class="anchor" href="#install" aria-label="Link to Install">#</a></h2>
+      <p class="lede">
+        Five minutes of setup: add the dependency, register the catalog asset,
+        and — only if you want the user-location dot — add location permissions.
+      </p>
+
+      <h3>1. Add the dependency</h3>
+      <div class="code">
+        <header><span>YAML — pubspec.yaml</span><button class="copy" type="button">Copy</button></header>
+<pre><code>dependencies:
+  flutter:
+    sdk: flutter
+  map_forge:
+    path: ../map_forge      # or a git/version dependency once published
+  # maplibre_gl is pulled in transitively; pin it if your app also
+  # depends on it directly.</code></pre>
+      </div>
+      <p>Then run:</p>
+      <div class="code">
+        <header><span>Shell</span><button class="copy" type="button">Copy</button></header>
+<pre><code>flutter pub get</code></pre>
+      </div>
+
+      <h3>2. Register the catalog asset</h3>
+      <p>
+        The package parses the JSON your app ships. Put it under
+        <code>assets/map/</code> (or anything you like) and register the file:
+      </p>
+      <div class="code">
+        <header><span>YAML — pubspec.yaml</span><button class="copy" type="button">Copy</button></header>
+<pre><code>flutter:
+  assets:
+    - assets/map/catalog.v1.json</code></pre>
+      </div>
+
+      <div class="callout warn">
+        <span class="callout-title">Asset path must match</span>
+        <p>
+          <code>AssetLayerCatalog(catalogPath: ...)</code> defaults to
+          <code>assets/map/catalog.v1.json</code>. If you use a different path,
+          pass it explicitly; otherwise the first <code>load()</code> throws a
+          Flutter asset error.
+        </p>
+      </div>
+
+      <h3>3. Platform requirements</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Platform</th><th>Requirement</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Flutter</td><td>3.29 or newer</td><td>Required by <code>maplibre_gl 0.27.x</code>.</td></tr>
+            <tr><td>Dart</td><td><code>^3.13.2</code></td><td>Package SDK constraint.</td></tr>
+            <tr><td>Android</td><td>API 21+</td><td>Need <code>INTERNET</code> permission for remote styles/tiles (Flutter's debug manifest provides it; add it to the main manifest for release builds).</td></tr>
+            <tr><td>iOS</td><td>13+</td><td>No extra setup for tiles; add location keys only for user tracking.</td></tr>
+            <tr><td>Web</td><td>WebGL2 (Safari 15+)</td><td>Tile/style hosts must allow CORS. No MapForge-specific setup.</td></tr>
+            <tr><td>Desktop</td><td>Not supported</td><td><code>maplibre_gl</code> targets Android, iOS, and web.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>4. User-location permissions (optional)</h3>
+      <p>
+        Only needed if you want the “follow my location” dot. MapForge never asks
+        for permission; your app does. Add the platform declarations now and wire
+        the request later in the <a href="#location">Device location</a> section.
+      </p>
+      <div class="code">
+        <header><span>XML — android/app/src/main/AndroidManifest.xml</span><button class="copy" type="button">Copy</button></header>
+<pre><code>&lt;uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /&gt;
+&lt;uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /&gt;</code></pre>
+      </div>
+      <div class="code">
+        <header><span>XML — ios/Runner/Info.plist</span><button class="copy" type="button">Copy</button></header>
+<pre><code>&lt;key&gt;NSLocationWhenInUseUsageDescription&lt;/key&gt;
+&lt;string&gt;Show your location on the map&lt;/string&gt;</code></pre>
+      </div>
+      <p>
+        If you use <code>permission_handler</code> on iOS, permissions are
+        excluded by default — enable just the location macro in the Podfile's
+        <code>post_install</code> block:
+      </p>
+      <div class="code">
+        <header><span>Ruby — ios/Podfile</span><button class="copy" type="button">Copy</button></header>
+<pre><code>post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+    target.build_configurations.each do |config|
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
+        '$(inherited)',
+        'PERMISSION_LOCATION_WHENINUSE=1',
+      ]
+    end
+  end
+end</code></pre>
+      </div>
+
+      <h3>5. Pick a style</h3>
+      <p>
+        <code>MapForgeView</code> defaults to the public MapLibre demo style, which
+        is fine for a smoke test but not for production. Style URLs must include
+        glyphs and a sprite if you use symbol/text layers. For example:
+      </p>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>MapForgeView(
+  controller: _map,
+  styleString: 'https://api.protomaps.com/styles/v5/dark/en.json?key=YOUR_KEY',
+)</code></pre>
+      </div>
+      <div class="callout note">
+        <span class="callout-title">Style is app-owned</span>
+        <p>
+          MapForge does not fetch, cache, or validate styles. Use HTTPS; Android
+          blocks cleartext HTTP by default. For fully offline apps, point the
+          style at a bundled style JSON/asset and use local or cached sources.
+        </p>
+      </div>
+    </section>
+
+    <section id="quick-start">
+      <h2>Quick start <a class="anchor" href="#quick-start" aria-label="Link to Quick start">#</a></h2>
+      <p class="lede">
+        A working map with one catalog layer and a tap handler, in three files.
+      </p>
+
+      <ol class="steps">
+        <li>
+          <h4>Create the catalog asset</h4>
+          <p>
+            Save this as <code>assets/map/catalog.v1.json</code>. It defines one
+            GeoJSON source and one circle layer, scoped to a screen named
+            <code>home</code>.
+          </p>
+          <div class="code">
+            <header><span>JSON — assets/map/catalog.v1.json</span><button class="copy" type="button">Copy</button></header>
+<pre><code>{
+  "shared": {
+    "sources": {
+      "towns": {
+        "type": "geojson",
+        "data": "https://example.com/towns.geojson"
+      }
+    }
+  },
+  "features": {
+    "home": {
+      "layers": [
+        {
+          "id": "towns_circles",
+          "sourceId": "towns",
+          "group": "places",
+          "kind": "circle",
+          "label": "Towns",
+          "eager": true,
+          "paint": {
+            "circleRadius": 6.5,
+            "circleColor": "#0f766e",
+            "circleStrokeColor": "#ffffff",
+            "circleStrokeWidth": 2,
+            "circleOpacity": 0.95
+          }
+        }
+      ]
+    }
+  },
+  "screens": {
+    "home": {
+      "camera": { "center": [93.75, 25.55], "zoom": 8.5 },
+      "minZoom": 5,
+      "maxZoom": 16,
+      "features": ["home"],
+      "groups": ["places"]
+    }
+  }
+}</code></pre>
+          </div>
+          <p class="muted">
+            Coordinates are <code>[longitude, latitude]</code>, like GeoJSON — not
+            lat/lng. This trips up almost everyone once.
+          </p>
+        </li>
+
+        <li>
+          <h4>Create the screen</h4>
+          <p>
+            One stateful widget, one controller, one view. Call
+            <code>load()</code> before the first frame so the screen camera and
+            zoom bounds are ready.
+          </p>
+          <div class="code">
+            <header><span>Dart — lib/features/map/map_screen.dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:map_forge/map_forge.dart';
+
+class MapScreen extends StatefulWidget {
+  const MapScreen({super.key});
+
+  @override
+  State&lt;MapScreen&gt; createState() =&gt; _MapScreenState();
+}
+
+class _MapScreenState extends State&lt;MapScreen&gt; {
+  late final MapForgeController _map = MapForgeController(
+    catalog: AssetLayerCatalog(catalogPath: 'assets/map/catalog.v1.json'),
+    screen: 'home',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    // Seeds the camera and zoom bounds before the native map exists.
+    unawaited(_map.load());
+  }
+
+  @override
+  void dispose() {
+    _map.dispose(); // the view never disposes your controller
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: MapForgeView(
+        controller: _map,
+        onTap: (result) {
+          final title = result.feature?.title ?? 'Empty space';
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(title)));
+        },
+      ),
+    );
+  }
+}</code></pre>
+          </div>
+        </li>
+
+        <li>
+          <h4>Run it</h4>
+          <p>
+            Hot restart. The map appears at the catalog camera, the eager layer
+            loads on the first style load, and taps resolve against the layer.
+          </p>
+          <div class="code">
+            <header><span>Shell</span><button class="copy" type="button">Copy</button></header>
+<pre><code>flutter run</code></pre>
+          </div>
+        </li>
+      </ol>
+
+      <h3>What happened on the first frame</h3>
+      <ol>
+        <li><code>_map.load()</code> parsed the catalog, resolved the <code>home</code> screen, and set the live camera + zoom bounds.</li>
+        <li><code>MapForgeView</code> created the native map with that camera and subscribed to the controller's command stream.</li>
+        <li>On the first style load, the view called <code>controller.attach(native)</code>, which applied every <code>eager</code> layer plus the groups listed in the screen config.</li>
+        <li>Camera-idle events flowed back into <code>controller.state</code>, keeping any zoom/tilt/rotate UI in sync.</li>
+        <li>A tap queried tappable, visible layers top-first and delivered a <code>MapTapResult</code>.</li>
+      </ol>
+
+      <div class="callout tip">
+        <span class="callout-title">No boilerplate screen needed</span>
+        <p>
+          The catalog is the source of truth. A second screen is a new
+          <code>screens</code> entry plus
+          <code>MapForgeController(screen: 'other')</code> — not a new copy of the
+          map glue.
+        </p>
+      </div>
+    </section>
+
+    <section id="mental-model">
+      <h2>Mental model <a class="anchor" href="#mental-model" aria-label="Link to Mental model">#</a></h2>
+      <p class="lede">
+        MapForge is a one-way command pipeline with a one-way state feedback loop.
+        Understanding these four flows makes every API decision obvious.
+      </p>
+
+      <h3>The four flows</h3>
+      <div class="flow">
+        <div class="flow-col">
+          <div class="node"><strong>1 · Catalog → layers</strong><span>JSON asset → AssetLayerCatalog → definitions → native sources/layers</span></div>
+          <div class="node"><strong>2 · UI → camera intent</strong><span>controller.animateTo / control / resetCamera → Stream&lt;MapCommand&gt; → native</span></div>
+          <div class="node"><strong>3 · Native → state</strong><span>onCameraIdle → MapViewState → controller.state → your widgets</span></div>
+          <div class="node"><strong>4 · Tap → selection</strong><span>native tap → LayerService.featureAt → MapTapResult → onTap</span></div>
+        </div>
+        <span class="arrow">&rarr;</span>
+        <div class="flow-col">
+          <div class="node"><strong>MapForgeView</strong><span>Creates the native map, subscribes to commands, forwards callbacks</span></div>
+          <div class="node"><strong>MapLibre engine</strong><span>Renders tiles, handles gestures, draws the location dot</span></div>
+        </div>
+      </div>
+      <p class="flow-caption">
+        Arrows are directions of intent. The controller never holds a native
+        reference it didn't receive through <code>attach()</code>.
+      </p>
+
+      <h3>Ownership</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Thing</th><th>Lives in</th><th>Lifecycle</th></tr></thead>
+          <tbody>
+            <tr><td>Native map</td><td><code>MapView</code> / <code>MapForgeView</code></td><td>Created and destroyed by the widget tree.</td></tr>
+            <tr><td>Camera state, layer visibility, failures</td><td><code>MapForgeController</code></td><td>Owned and disposed by your screen.</td></tr>
+            <tr><td>Catalog parsing</td><td><code>AssetLayerCatalog</code></td><td>Cache for the process lifetime; <code>invalidate()</code> to re-read.</td></tr>
+            <tr><td>Permission prompts, dialogs, navigation</td><td>Your app</td><td>MapForge never prompts.</td></tr>
+            <tr><td>Style URL, catalog JSON, design tokens</td><td>Your app</td><td>Passed into MapForge.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Lifecycle, in order</h3>
+      <ol>
+        <li><strong>Construct</strong> the controller (cheap — no native work).</li>
+        <li><strong><code>load()</code></strong> to parse the catalog and seed camera/zoom bounds. Optional but recommended; <code>attach()</code> calls it anyway.</li>
+        <li><strong>Build</strong> <code>MapForgeView</code>. It creates the native map and subscribes to commands.</li>
+        <li><strong>Style loads</strong> → the view calls <code>controller.attach(native)</code> → eager layers and screen groups are applied. Per-layer failures land in <code>controller.failures</code>.</li>
+        <li><strong>Interact</strong> — camera commands, toggles, taps, location follow. All through the controller or callbacks.</li>
+        <li><strong>Dispose</strong> the controller with the screen. The view detaches automatically; disposing also closes the command stream and clears runtime layers.</li>
+      </ol>
+
+      <h3>Golden rules</h3>
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-kicker">Rule 1</span>
+          <h4>One controller per live map</h4>
+          <p>Don't share one controller across two mounted maps or routes. Create it in the screen's state, dispose it there.</p>
+        </div>
+        <div class="card">
+          <span class="card-kicker">Rule 2</span>
+          <h4>Never dispose in build</h4>
+          <p>Dispose in <code>State.dispose</code>. Disposing while the view is still attached closes the command stream and causes silent no-ops.</p>
+        </div>
+        <div class="card">
+          <span class="card-kicker">Rule 3</span>
+          <h4>Put UI in the overlay</h4>
+          <p>MapLibre is a platform view. Render panels, cards, and buttons above it with <code>overlay</code> (or a sibling in a <code>Stack</code>), not between its layers.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="catalog">
+      <h2>The JSON catalog <a class="anchor" href="#catalog" aria-label="Link to Catalog">#</a></h2>
+      <p class="lede">
+        One document describes every source, layer, and screen. MapForge parses
+        it once, validates it, and joins layers to sources. Your Dart code never
+        lists layer ids unless it wants to.
+      </p>
+
+      <h3>Document skeleton</h3>
+      <div class="code">
+        <header><span>JSON</span><button class="copy" type="button">Copy</button></header>
+<pre><code>{
+  "variables": {
+    "tileHost": "https://tiles.example.com",
+    "townGroup": "places"
+  },
+  "shared": {
+    "sources": {
+      "towns": { "type": "geojson", "data": "{tileHost}/towns.geojson" }
+    }
+  },
+  "features": {
+    "map": {
+      "sources": {
+        "local": { "type": "vectorUrl", "url": "{tileHost}/local.json" }
+      },
+      "layers": [
+        {
+          "id": "towns_circles",
+          "sourceId": "towns",
+          "group": "{townGroup}",
+          "kind": "circle",
+          "label": "Towns",
+          "eager": true,
+          "paint": { "circleRadius": 6, "circleColor": "#0f766e" }
+        }
+      ]
+    }
+  },
+  "screens": {
+    "home": {
+      "camera": { "center": [93.75, 25.55], "zoom": 8.5 },
+      "minZoom": 5,
+      "maxZoom": 16,
+      "features": ["map"],
+      "groups": ["{townGroup}"]
+    }
+  }
+}</code></pre>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Root key</th><th>Required</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>variables</code></td><td>No</td><td>Values substituted into every <code>{name}</code> placeholder, including screen values.</td></tr>
+            <tr><td><code>shared.sources</code></td><td>No</td><td>Sources any feature may reference. Shared ids cannot be shadowed.</td></tr>
+            <tr><td><code>features.&lt;name&gt;</code></td><td>Yes</td><td>Feature section holding an optional <code>sources</code> map and a <code>layers</code> array.</td></tr>
+            <tr><td><code>screens.&lt;name&gt;</code></td><td>No</td><td>Per-screen camera, zoom bounds, feature scope, and groups loaded at attach.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Sources</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><code>type</code></th><th>Shape</th><th>Used by</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>rasterTiles</code></td>
+              <td><code>{ "type": "rasterTiles", "tiles": ["https://…/{z}/{x}/{y}.png"], "tileSize": 256, "scheme": "xyz", "attribution": "…" }</code></td>
+              <td><code>raster</code> layers</td>
+            </tr>
+            <tr>
+              <td><code>rasterDem</code></td>
+              <td><code>{ "type": "rasterDem", "tiles": ["https://…/dem/{z}/{x}/{y}.png"], "encoding": "mapbox", "tileSize": 512, "maxzoom": 15 }</code></td>
+              <td><code>hillshade</code>, <code>colorRelief</code></td>
+            </tr>
+            <tr>
+              <td><code>vectorUrl</code></td>
+              <td><code>{ "type": "vectorUrl", "url": "https://…/tiles.json" }</code></td>
+              <td><code>line</code>, <code>fill</code>, <code>symbol</code>, … (set <code>sourceLayer</code> on the layer)</td>
+            </tr>
+            <tr>
+              <td><code>geojson</code></td>
+              <td><code>{ "type": "geojson", "data": "https://…/data.geojson" }</code> or an inline FeatureCollection</td>
+              <td>Any layer except <code>background</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">
+        A source declared under <code>shared</code> is reusable everywhere; a
+        source under a feature section is private to that feature. Referencing
+        another feature's source fails fast, and redeclaring an id fails fast.
+        <code>pmtiles://</code> URLs are supported by <code>vectorUrl</code>.
+      </p>
+
+      <h3>Layer fields</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>string</td><td>—</td><td>Unique layer id; also the handle for visibility/opacity calls.</td></tr>
+            <tr><td><code>sourceId</code></td><td>string</td><td>—</td><td>Source to read. Not needed for <code>background</code>.</td></tr>
+            <tr><td><code>group</code></td><td>string</td><td>—</td><td>Logical bucket (<code>base</code>, <code>overlays</code>, …) used for lazy loading.</td></tr>
+            <tr><td><code>kind</code></td><td>string</td><td>—</td><td><code>raster</code>, <code>line</code>, <code>circle</code>, <code>symbol</code>, <code>fill</code>, <code>fillExtrusion</code>, <code>hillshade</code>, <code>colorRelief</code>, <code>background</code>, <code>heatmap</code>.</td></tr>
+            <tr><td><code>paint</code></td><td>object</td><td><code>{}</code></td><td>Paint values for this kind (table below).</td></tr>
+            <tr><td><code>eager</code></td><td>bool</td><td><code>false</code></td><td>Load at attach instead of on first toggle/<code>ensureGroup</code>.</td></tr>
+            <tr><td><code>visible</code></td><td>bool</td><td><code>true</code></td><td>Initial visibility after the layer is added.</td></tr>
+            <tr><td><code>label</code></td><td>string</td><td>null</td><td>Panel-friendly name; the app falls back to the id.</td></tr>
+            <tr><td><code>toggleable</code></td><td>bool</td><td><code>true</code></td><td>Whether panels should show a switch. <code>false</code> layers still render.</td></tr>
+            <tr><td><code>tappable</code></td><td>bool</td><td><code>true</code></td><td>Whether taps can select this layer. <code>false</code> also disables native feature interaction so it can't swallow taps.</td></tr>
+            <tr><td><code>belowLayerId</code></td><td>string</td><td>null</td><td>Explicit z-order: insert below an existing layer instead of on top.</td></tr>
+            <tr><td><code>sourceLayer</code></td><td>string</td><td>null</td><td>Vector source-layer selector, e.g. <code>roads</code>.</td></tr>
+            <tr><td><code>minzoom</code> / <code>maxzoom</code></td><td>number</td><td>null</td><td>Per-layer zoom window.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        <strong>Order is drawing order.</strong> The <code>layers</code> array is
+        applied bottom-to-top. Tap resolution walks it reversed (top-first), so a
+        layer declared later wins a tap that lands on both. Use
+        <code>belowLayerId</code> when you need an exception.
+      </p>
+
+      <h3>Paint keys by kind</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Kind</th><th>Accepted paint keys</th></tr></thead>
+          <tbody>
+            <tr><td><code>raster</code></td><td><code>rasterOpacity</code></td></tr>
+            <tr><td><code>line</code></td><td><code>lineColor</code>, <code>lineWidth</code>, <code>lineOpacity</code></td></tr>
+            <tr><td><code>circle</code></td><td><code>circleRadius</code>, <code>circleColor</code>, <code>circleStrokeColor</code>, <code>circleStrokeWidth</code>, <code>circleOpacity</code></td></tr>
+            <tr><td><code>symbol</code></td><td><code>textField</code>, <code>textSize</code>, <code>textColor</code>, <code>textOpacity</code>, <code>iconImage</code>, <code>iconSize</code>, <code>iconOpacity</code>, <code>iconAsset</code></td></tr>
+            <tr><td><code>fill</code></td><td><code>fillColor</code> (string or expression), <code>fillOpacity</code></td></tr>
+            <tr><td><code>fillExtrusion</code></td><td><code>fillExtrusionColor</code>, <code>fillExtrusionHeight</code>, <code>fillExtrusionBase</code>, <code>fillExtrusionOpacity</code></td></tr>
+            <tr><td><code>hillshade</code></td><td><code>hillshadeExaggeration</code>, <code>hillshadeShadowColor</code>, <code>hillshadeHighlightColor</code>, <code>hillshadeAccentColor</code></td></tr>
+            <tr><td><code>colorRelief</code></td><td><code>colorReliefColor</code>, <code>colorReliefOpacity</code></td></tr>
+            <tr><td><code>background</code></td><td><code>backgroundColor</code>, <code>backgroundOpacity</code></td></tr>
+            <tr><td><code>heatmap</code></td><td><code>heatmapRadius</code>, <code>heatmapOpacity</code>, <code>heatmapWeight</code>, <code>heatmapColor</code>, <code>heatmapIntensity</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">
+        <code>fillColor</code>, <code>heatmapColor</code>, and
+        <code>heatmapWeight</code> accept data-driven style expressions and are
+        forwarded verbatim. <code>iconAsset</code> loads a bundled image before
+        the layer is added.
+      </p>
+
+      <h3>Screen config</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Default</th><th>Effect</th></tr></thead>
+          <tbody>
+            <tr><td><code>camera</code></td><td><code>MapViewState()</code></td><td><code>center: [lon, lat]</code>, <code>zoom</code>, <code>tilt</code>, <code>bearing</code>. Becomes the live camera and the reset target.</td></tr>
+            <tr><td><code>minZoom</code> / <code>maxZoom</code></td><td>4 / 22</td><td>Bounds handed to the map and available to your zoom buttons.</td></tr>
+            <tr><td><code>features</code></td><td><code>[]</code></td><td>Feature sections this screen may load. Empty means all.</td></tr>
+            <tr><td><code>groups</code></td><td><code>[]</code></td><td>Groups loaded at attach in addition to <code>eager</code> layers.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Fail fast while authoring</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>AssetLayerCatalog(
+  catalogPath: 'assets/map/catalog.v1.json',
+  strictKeys: true, // typo like "lineColour" now throws with the key name
+)</code></pre>
+      </div>
+      <p>
+        Leave <code>strictKeys</code> off in production if the catalog is edited
+        by non-developers; turn it on in CI or during authoring. Parser errors
+        name the feature, layer, and key that failed.
+      </p>
+
+      <h3>Checklist: add layer #31</h3>
+      <ol>
+        <li>Add the source under <code>shared.sources</code> (or the feature's own <code>sources</code>).</li>
+        <li>Append a layer entry to the right feature's <code>layers</code> array.</li>
+        <li>Set <code>group</code>, <code>kind</code>, <code>label</code>, and the paint keys for that kind.</li>
+        <li>Decide <code>eager</code>, <code>visible</code>, <code>toggleable</code>, <code>tappable</code>.</li>
+        <li>If it belongs to a lazy group, either toggle it at runtime or add the group to the screen's <code>groups</code>.</li>
+        <li>Run with <code>strictKeys: true</code> once to catch typos.</li>
+      </ol>
+    </section>
+
+    <section id="screens">
+      <h2>Screens &amp; scoping <a class="anchor" href="#screens" aria-label="Link to Screens">#</a></h2>
+      <p class="lede">
+        A screen is a named catalog entry plus a controller argument. This is how
+        one catalog serves a country map, a district map, and a site plan without
+        leaking layers between them.
+      </p>
+
+      <div class="code">
+        <header><span>JSON</span><button class="copy" type="button">Copy</button></header>
+<pre><code>"screens": {
+  "country": {
+    "camera": { "center": [93.75, 25.55], "zoom": 6 },
+    "minZoom": 4,
+    "maxZoom": 12,
+    "features": ["admin"],
+    "groups": ["base"]
+  },
+  "district": {
+    "camera": { "center": [94.11, 25.67], "zoom": 11 },
+    "minZoom": 8,
+    "maxZoom": 18,
+    "features": ["admin", "places"],
+    "groups": ["base", "labels"]
+  }
+}</code></pre>
+      </div>
+
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>// Each screen gets its own controller.
+late final MapForgeController _map = MapForgeController(
+  catalog: catalog,       // share one AssetLayerCatalog instance
+  screen: 'district',     // scopes features, camera, bounds, groups
+);</code></pre>
+      </div>
+
+      <h4>How scoping works</h4>
+      <ul>
+        <li><code>features</code> filters definitions at load time. A layer whose <code>feature</code> is excluded never appears in <code>controller.layers</code> and can't be toggled.</li>
+        <li><code>groups</code> adds non-eager groups to the initial <code>attach()</code>. Other groups stay lazy.</li>
+        <li><code>camera</code> seeds the live camera and <code>homeState</code> (the target of <code>resetCamera()</code>).</li>
+        <li><code>minZoom</code>/<code>maxZoom</code> are enforced by the native map and exposed as <code>controller.minZoom</code>/<code>maxZoom</code> for your buttons.</li>
+      </ul>
+
+      <h4>Override the starting camera</h4>
+      <p>
+        Pass <code>initialState</code> when the route carries coordinates (for
+        example, “open at this school”):
+      </p>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>MapForgeController(
+  catalog: catalog,
+  screen: 'district',
+  initialState: const MapViewState(
+    center: MapPoint(latitude: 25.67, longitude: 94.11),
+    zoom: 15,
+  ),
+)</code></pre>
+      </div>
+      <p class="muted">
+        An explicit <code>initialState</code> wins for the live camera, but the
+        screen's camera still becomes the reset target.
+      </p>
+
+      <h4>Load a lazy group on demand</h4>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>final result = await _map.ensureGroup('overlays');
+if (result != null &amp;&amp; !result.allReady) {
+  // result.errors maps layer id → cause
+}</code></pre>
+      </div>
+    </section>
+
+    <section id="layers">
+      <h2>Layers at runtime <a class="anchor" href="#layers" aria-label="Link to Layers at runtime">#</a></h2>
+      <p class="lede">
+        The controller is a <code>ChangeNotifier</code>. Wire a panel once, and
+        visibility, opacity, and repaint updates flow without you touching the
+        native controller.
+      </p>
+
+      <h3>Controller surface</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Member</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>List&lt;LayerDefinition&gt; layers</code></td><td>Definitions in this screen, in drawing order.</td></tr>
+            <tr><td><code>layersFor({String? group})</code></td><td>Filtered view of the same list.</td></tr>
+            <tr><td><code>bool isVisible(id)</code></td><td>Current intent (not a native query).</td></tr>
+            <tr><td><code>double? opacityOf(id)</code></td><td>Current opacity or the catalog paint value.</td></tr>
+            <tr><td><code>Future&lt;void&gt; setLayerVisible(id, visible)</code></td><td>Toggle; re-adds a layer lost to a style reload before flipping it.</td></tr>
+            <tr><td><code>Future&lt;void&gt; setLayerOpacity(id, value)</code></td><td>Clamped 0–1. Paint setter, no remove/re-add. No-op for hillshade.</td></tr>
+            <tr><td><code>Future&lt;void&gt; updateLayer(def)</code></td><td>Repaint color/size/etc. from <code>LayerDefinition.copyWith</code>.</td></tr>
+            <tr><td><code>Map&lt;String, Object&gt; failures</code></td><td>Layer id → cause, for the current screen.</td></tr>
+            <tr><td><code>Object? failureFor(id)</code></td><td>One cause, or null when healthy.</td></tr>
+            <tr><td><code>Object? lastError</code></td><td>Most recent async failure (toggle, opacity, attach).</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>A layer panel in ~40 lines</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>class LayerPanel extends StatelessWidget {
+  const LayerPanel({super.key, required this.controller});
+
+  final MapForgeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    // The overlay already rebuilds on controller notifications.
+    return Card(
+      child: SizedBox(
+        width: 280,
+        height: 340,
+        child: ListView(
+          children: [
+            for (final def in controller.layers)
+              Column(
+                children: [
+                  SwitchListTile(
+                    title: Text(def.label ?? def.id),
+                    subtitle: controller.failureFor(def.id) == null
+                        ? null
+                        : Text('${controller.failureFor(def.id)}'),
+                    value: controller.isVisible(def.id),
+                    onChanged: def.toggleable
+                        ? (value) =&gt; controller.setLayerVisible(def.id, value)
+                        : null,
+                  ),
+                  if (def.supportsOpacity)
+                    Slider(
+                      value: (controller.opacityOf(def.id) ?? 1).clamp(0, 1),
+                      onChanged: (value) =&gt;
+                          controller.setLayerOpacity(def.id, value),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}</code></pre>
+      </div>
+
+      <div class="callout note">
+        <span class="callout-title">Visibility vs. tappability</span>
+        <p>
+          Visibility controls whether a layer renders <em>and</em> whether it can
+          be tapped. Opacity does not: an <code>opacity: 0</code> layer is still
+          hit-testable. Use <code>tappable: false</code> for big decorative fills
+          that would otherwise swallow taps meant for points underneath.
+        </p>
+      </div>
+
+      <h3>Repaint without flicker</h3>
+      <p>
+        Build the next definition with <code>copyWith</code> and hand it to
+        <code>updateLayer</code>. Paint setters update the native layer in place;
+        the service falls back to a rebuild on older plugin/platform versions.
+      </p>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>final def = _map.layers.firstWhere((d) =&gt; d.id == 'towns_circles');
+
+await _map.updateLayer(
+  def.copyWith(
+    circleColor: '#e11d48',
+    circleRadius: 9,
+  ),
+);</code></pre>
+      </div>
+      <p class="muted">
+        A live opacity set with <code>setLayerOpacity</code> is preserved unless
+        the new definition explicitly changes that kind's opacity value.
+      </p>
+
+      <h3>Runtime layers (markers from an API)</h3>
+      <p>
+        Definitions created in Dart work the same way. Register them so tap
+        resolution can order and label them, then add them with the service:
+      </p>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>final markers = LayerDefinition(
+  id: 'api_markers',
+  sourceId: 'api_markers_src',
+  group: 'overlays',
+  feature: 'runtime',
+  kind: LayerKind.circle,
+  label: 'Offices',
+  tappable: true,
+  source: GeoJsonSource(
+    data: const {
+      'type': 'FeatureCollection',
+      'features': [
+        {
+          'type': 'Feature',
+          'id': 'hq',
+          'properties': {'name': 'Head office'},
+          'geometry': {'type': 'Point', 'coordinates': [93.75, 25.55]},
+        },
+      ],
+    },
+  ),
+  circleRadius: 7,
+  circleColor: '#e11d48',
+);
+
+_map.registerRuntimeLayers([markers]);
+
+// Capture this from MapForgeView.onMapInitialized once; the controller
+// deliberately does not expose the native object.
+final nativeController = _native;
+
+await _map
+    .layerService
+    .activateLayer(nativeController, markers, visible: true);</code></pre>
+      </div>
+      <p>
+        Runtime layers are tapped before catalog layers because they render above
+        them. Registration is bottom-to-top. Call
+        <code>_map.clearRuntimeLayers()</code> when the screen goes away so a
+        long-lived service never leaks markers into another screen.
+      </p>
+      <div class="callout warn">
+        <span class="callout-title">Registering is not adding</span>
+        <p>
+          <code>registerRuntimeLayers</code> only teaches tap resolution and
+          labels. The layer still has to be added natively — use
+          <code>activateLayer</code> (as above) or another
+          <code>MapLayerService</code> ensure method. To change the GeoJSON later,
+          call <code>activateLayer</code> again with the new definition.
+        </p>
+      </div>
+    </section>
+
+    <section id="camera">
+      <h2>Camera &amp; commands <a class="anchor" href="#camera" aria-label="Link to Camera">#</a></h2>
+      <p class="lede">
+        Camera intent is data, not a controller reference. Buttons call the
+        controller; the view turns those calls into native camera moves.
+      </p>
+
+      <h3>Controller methods</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>Behavior</th></tr></thead>
+          <tbody>
+            <tr><td><code>animateTo(target:, zoom:, tilt?, bearing?)</code></td><td>Glides to the target, preserving live tilt/bearing unless overridden.</td></tr>
+            <tr><td><code>moveTo(target)</code></td><td>Jumps instantly, preserving zoom/tilt/bearing.</td></tr>
+            <tr><td><code>control({zoom?, tilt?, bearing?})</code></td><td>Absolute values; null keeps the live reading. Ideal for +/− and rotate buttons.</td></tr>
+            <tr><td><code>resetCamera([state])</code></td><td>Returns to <code>homeState</code> (or a supplied snapshot).</td></tr>
+            <tr><td><code>setUserTracking(enabled:)</code></td><td>Starts/stops following the device. See <a href="#location">Device location</a>.</td></tr>
+            <tr><td><code>MapViewState state</code></td><td>Latest camera snapshot from the native map.</td></tr>
+            <tr><td><code>MapViewState homeState</code></td><td>Reset target (screen camera or explicit initial state).</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code">
+        <header><span>Dart — zoom controls with bounds</span><button class="copy" type="button">Copy</button></header>
+<pre><code>double nextZoom(double delta) =&gt;
+    (_map.state.zoom + delta).clamp(_map.minZoom, _map.maxZoom);
+
+IconButton(
+  onPressed: () =&gt; _map.control(zoom: nextZoom(1)),
+  icon: const Icon(Icons.add),
+)
+
+IconButton(
+  onPressed: () =&gt; _map.animateTo(
+    target: const MapPoint(latitude: 25.67, longitude: 94.11),
+    zoom: 15,
+  ),
+  icon: const Icon(Icons.place_outlined),
+)</code></pre>
+      </div>
+
+      <h3><code>MapViewState</code></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><code>center</code></td><td><code>MapPoint</code></td><td>Latitude/longitude.</td></tr>
+            <tr><td><code>zoom</code>, <code>tilt</code>, <code>bearing</code></td><td><code>double</code></td><td>Live camera values from camera-idle events.</td></tr>
+            <tr><td><code>boundingBox</code></td><td><code>MapBoundingBox?</code></td><td>Reserved for visible-region workflows.</td></tr>
+            <tr><td><code>focusPoint</code></td><td><code>MapPoint?</code></td><td>Optional app-defined focus marker.</td></tr>
+            <tr><td><code>resetVersion</code></td><td><code>int</code></td><td>Reserved for reset-aware widgets.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">
+        Extensions: <code>point.latLng</code> → plugin <code>LatLng</code>;
+        <code>state.cameraPosition</code> → plugin <code>CameraPosition</code>.
+      </p>
+
+      <h3>Commands (the low-level contract)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Command</th><th>Fields</th><th>Used by</th></tr></thead>
+          <tbody>
+            <tr><td><code>AnimateTo</code></td><td><code>target</code>, <code>zoom</code>, optional <code>tilt</code>/<code>bearing</code></td><td><code>controller.animateTo</code></td></tr>
+            <tr><td><code>MoveTo</code></td><td><code>target</code></td><td><code>controller.moveTo</code></td></tr>
+            <tr><td><code>ControlChanges</code></td><td>nullable <code>zoom</code>, <code>tilt</code>, <code>bearing</code></td><td><code>controller.control</code></td></tr>
+            <tr><td><code>ResetCamera</code></td><td><code>MapViewState</code></td><td><code>controller.resetCamera</code></td></tr>
+            <tr><td><code>TrackUserLocation</code></td><td><code>enabled</code></td><td><code>controller.setUserTracking</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <span class="callout-title">Commands are live, not buffered</span>
+        <p>
+          The command stream is broadcast and consumed by the view. A command
+          emitted before the native controller exists is dropped. That's why the
+          controller state (not a command replay) is the source of truth for UI.
+        </p>
+      </div>
+    </section>
+
+    <section id="taps">
+      <h2>Taps &amp; long-press <a class="anchor" href="#taps" aria-label="Link to Taps">#</a></h2>
+      <p class="lede">
+        One callback gives you the geographic point, the view-local screen point,
+        and the topmost feature — resolved by the package in the correct order.
+      </p>
+
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>MapForgeView(
+  controller: _map,
+  onTap: (result) {
+    final feature = result.feature;       // SelectedFeature?
+    final point = result.point;           // MapPoint (geographic)
+    final screen = result.screenPoint;    // Offset, view-local logical px
+    if (feature != null) _showSheet(feature);
+  },
+  onLongPress: (result) =&gt; _dropPin(result.point),
+)</code></pre>
+      </div>
+
+      <h3>What a resolved tap contains</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Object</th><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td rowspan="3"><code>MapTapResult</code></td><td><code>point</code></td><td>Where the user tapped, in geographic coordinates.</td></tr>
+            <tr><td><code>screenPoint</code></td><td>Logical pixels relative to the view's top-left; ready for a <code>Positioned</code> card.</td></tr>
+            <tr><td><code>feature</code></td><td>Topmost tappable hit, or null. A null feature still means the tap happened.</td></tr>
+            <tr><td rowspan="6"><code>SelectedFeature</code></td><td><code>layerId</code></td><td>Which layer produced the hit.</td></tr>
+            <tr><td><code>layerLabel</code></td><td>Catalog label, when declared.</td></tr>
+            <tr><td><code>featureId</code></td><td>Native feature id, when the source exposes one.</td></tr>
+            <tr><td><code>point</code></td><td>Tap coordinates (same as the result).</td></tr>
+            <tr><td><code>properties</code></td><td>GeoJSON properties with JSON types preserved (<code>num</code> stays <code>num</code>).</td></tr>
+            <tr><td><code>title</code> / <code>displayLabel</code></td><td><code>name</code> or <code>title</code> property fallback to the layer label/id.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Resolution rules</h3>
+      <ul>
+        <li>Tappable runtime layers are queried first, then catalog layers in reverse declaration order (topmost first).</li>
+        <li>Layers with <code>tappable: false</code> are never queried, and native feature interaction is disabled so they can't swallow taps.</li>
+        <li>Hidden layers return no hits; <code>opacity: 0</code> layers still do.</li>
+        <li><code>tapTolerance</code> (default 10 logical px) widens the hit rectangle. Android reports physical pixels, so the package divides by the device pixel ratio.</li>
+        <li>Resolution is asynchronous but strictly ordered: a slow query delays later taps instead of dropping them.</li>
+      </ul>
+
+      <div class="callout tip">
+        <span class="callout-title">Null is a valid result</span>
+        <p>
+          Don't treat <code>feature == null</code> as “no tap”. Measure tools,
+          pin drops, and “tap empty space to dismiss” all need the coordinates
+          even when nothing was hit.
+        </p>
+      </div>
+
+      <h3>Sheet recipe</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>void _showSheet(SelectedFeature feature) {
+  showModalBottomSheet&lt;void&gt;(
+    context: context,
+    showDragHandle: true,
+    builder: (context) =&gt; SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(feature.title, style: Theme.of(context).textTheme.titleLarge),
+            for (final entry in feature.properties.entries)
+              Text('${entry.key}: ${entry.value}'),
+          ],
+        ),
+      ),
+    ),
+  );
+}</code></pre>
+      </div>
+    </section>
+
+    <section id="location">
+      <h2>Device location <a class="anchor" href="#location" aria-label="Link to Device location">#</a></h2>
+      <p class="lede">
+        The camera can follow the device with one call. MapForge drives native
+        tracking and focuses the map; your app owns the permission prompt and the
+        button.
+      </p>
+
+      <h3>What happens when you enable it</h3>
+      <ol>
+        <li>The native location component starts following
+          (<code>MyLocationTrackingMode.tracking</code>).</li>
+        <li>The camera animates to the last known fix immediately, zooming to at
+          least 15 while keeping a closer zoom, tilt, and bearing.</li>
+        <li>Every new fix recenters the camera.</li>
+        <li>Disabling stops tracking. No permission is needed to stop.</li>
+      </ol>
+      <p class="muted">
+        The blue dot and accuracy ring are drawn by the native SDK because the map
+        is created with <code>myLocationEnabled: true</code>. MapForge never
+        presents its own location UI and never draws a marker.
+      </p>
+
+      <h3>Ask for permission, then follow</h3>
+      <div class="code">
+        <header><span>Dart — permission_handler</span><button class="copy" type="button">Copy</button></header>
+<pre><code>import 'package:permission_handler/permission_handler.dart';
+
+Future&lt;void&gt; _toggleFollow() async {
+  if (_map.isFollowingUser) {
+    _map.setUserTracking(enabled: false);
+    return;
+  }
+
+  final status = await Permission.locationWhenInUse.request();
+  if (!mounted) return;
+
+  if (status.isGranted || status.isLimited) {
+    _map.setUserTracking(enabled: true);
+    return;
+  }
+
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          status.isPermanentlyDenied
+              ? 'Location is blocked. Enable it in settings.'
+              : 'Location permission is required to show your position.',
+        ),
+        action: status.isPermanentlyDenied
+            ? SnackBarAction(label: 'Settings', onPressed: openAppSettings)
+            : null,
+      ),
+    );
+}</code></pre>
+      </div>
+
+      <div class="code">
+        <header><span>Dart — button</span><button class="copy" type="button">Copy</button></header>
+<pre><code>ListenableBuilder(
+  listenable: _map,
+  builder: (context, _) =&gt; IconButton(
+    tooltip: _map.isFollowingUser
+        ? 'Stop following my location'
+        : 'Follow my location',
+    icon: Icon(
+      _map.isFollowingUser ? Icons.my_location : Icons.location_searching,
+    ),
+    onPressed: _toggleFollow,
+  ),
+)</code></pre>
+      </div>
+
+      <h3>Low-level equivalent</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>// Your own command bus passed to MapView.
+commandSink.add(TrackUserLocation(enabled: true));</code></pre>
+      </div>
+
+      <h3>Caveats worth knowing</h3>
+      <ul>
+        <li>If the platform refuses (permission revoked, location services off), the view logs and the map stays usable. Treat <code>isFollowingUser</code> as intent, not proof of movement.</li>
+        <li>Android: permission granted after the map loaded is picked up when tracking starts, so “grant, then follow” works without recreating the map.</li>
+        <li>iOS: because the map is created with <code>myLocationEnabled: true</code>, MapKit may show the system prompt when the map first loads. Your own request still resolves; the in-app control stays the source of truth for when tracking starts.</li>
+        <li>Until the first fix arrives the camera stays put. Enabling without a cached fix is not an error.</li>
+        <li>Disposing the controller tears down the native map, which stops location updates. No extra teardown call is needed.</li>
+      </ul>
+    </section>
+
+    <section id="multiple-maps">
+      <h2>Multiple maps &amp; swapping <a class="anchor" href="#multiple-maps" aria-label="Link to Multiple maps">#</a></h2>
+      <p class="lede">
+        MapForge is designed around one controller per live map. Here is why, and
+        what happens when you swap controllers or screens.
+      </p>
+
+      <h3>One controller per screen</h3>
+      <ul>
+        <li>Layer visibility, opacity, failures, and camera state are per-screen. Sharing a controller means toggles leak between screens.</li>
+        <li>Create the controller in <code>State</code> (or a Bloc), not in a global singleton.</li>
+        <li>Dispose it in <code>State.dispose</code> or when the Bloc closes.</li>
+      </ul>
+
+      <h3>What happens when the controller changes</h3>
+      <p>
+        <code>MapForgeView</code> detects a new controller in
+        <code>didUpdateWidget</code>. It removes the old listener, detaches the
+        old controller, and rebuilds the native map because the underlying
+        <code>MapView</code> is keyed by the controller. The new map fires
+        <code>onMapReady</code> and the new controller attaches cleanly instead of
+        inheriting the previous screen's layers.
+      </p>
+      <div class="callout warn">
+        <span class="callout-title">Recreating the map is intentional</span>
+        <p>
+          Swapping controllers is a valid navigation pattern, but it recreates
+          the platform view (a visible reset). If you just navigate to another
+          screen, prefer a fresh route with its own controller; there is nothing
+          to reuse.
+        </p>
+      </div>
+
+      <h3>Two maps on one screen?</h3>
+      <p>
+        Avoid it. Native map views are expensive and platform-view compositing
+        gets tricky. If you need a “before/after” or “overview/detail” experience,
+        use one map and swap styles/layers, or navigate. Use
+        <code>controller.detach()</code> only through the view's lifecycle — not
+        as a way to park a map.
+      </p>
+    </section>
+
+    <section id="low-level">
+      <h2>Low-level API <a class="anchor" href="#low-level" aria-label="Link to Low-level API">#</a></h2>
+      <p class="lede">
+        Use <code>MapView</code> when your architecture already owns the state —
+        a Cubit command bus, a custom setup order, or direct access to the native
+        controller. You get the same layer engine and tap resolution without the
+        controller.
+      </p>
+
+      <h3>What you wire</h3>
+      <ul>
+        <li>A <code>Stream&lt;MapCommand&gt;</code> you own (usually a Cubit/Bloc broadcast controller).</li>
+        <li>A <code>MapViewState</code> snapshot you own, updated from <code>onMapViewState</code>.</li>
+        <li>A <code>MapLayerService</code> if you want resolved taps.</li>
+        <li>Layer setup in <code>onMapReady</code>, before any toggles.</li>
+      </ul>
+
+      <div class="code">
+        <header><span>Dart — widget</span><button class="copy" type="button">Copy</button></header>
+<pre><code>MapView(
+  mapViewState: state.mapViewState,
+  mapCommand: cubit.mapCommand,           // Stream&lt;MapCommand&gt;
+  layerService: cubit.layerService,       // enables resolved taps
+  onMapViewState: cubit.mapViewStateChanged,
+  onMapReady: cubit.ensureBaseLayers,     // (controller) async { … }
+  onTapResolved: cubit.handleTapResult,   // MapTapResult
+)</code></pre>
+      </div>
+
+      <div class="code">
+        <header><span>Dart — Cubit command bus</span><button class="copy" type="button">Copy</button></header>
+<pre><code>class MapScreenCubit extends Cubit&lt;MapScreenState&gt; {
+  MapScreenCubit(this._layers) : super(MapScreenState());
+
+  final MapLayerService _layers;
+  final _commands = StreamController&lt;MapCommand&gt;.broadcast();
+
+  Stream&lt;MapCommand&gt; get mapCommand =&gt; _commands.stream;
+
+  MapLayerService get layerService =&gt; _layers;
+
+  Future&lt;void&gt; ensureBaseLayers(MapLibreMapController controller) async {
+    final result = await _layers.ensureEagerLayers(controller, feature: 'map');
+    emit(state.copyWith(failures: result.errors));
+  }
+
+  void mapViewStateChanged(MapViewState next) =&gt;
+      emit(state.copyWith(mapViewState: next));
+
+  void zoomIn() =&gt;
+      _commands.add(ControlChanges(zoom: state.mapViewState.zoom + 1));
+
+  void follow(bool enabled) =&gt;
+      _commands.add(TrackUserLocation(enabled: enabled));
+
+  @override
+  Future&lt;void&gt; close() {
+    _commands.close();
+    return super.close();
+  }
+}</code></pre>
+      </div>
+
+      <div class="callout warn">
+        <span class="callout-title">Close the stream before the Bloc</span>
+        <p>
+          Close your command stream in <code>close()</code> before disposing the
+          Bloc so no command can arrive at a disposed view. The view also cancels
+          its subscription when it is disposed.
+        </p>
+      </div>
+
+      <h3><code>MapView</code> props</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Prop</th><th>Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>mapViewState</code></td><td>required</td><td>Initial and externally pushed camera.</td></tr>
+            <tr><td><code>mapCommand</code></td><td>required</td><td>Broadcast command stream. Swapping it re-subscribes.</td></tr>
+            <tr><td><code>onMapViewState</code></td><td>required</td><td>Camera-idle snapshot callback.</td></tr>
+            <tr><td><code>styleString</code></td><td>MapLibre demo style</td><td>Style JSON URL or asset.</td></tr>
+            <tr><td><code>layerService</code></td><td>null</td><td>Required for <code>onTapResolved</code>; enables hit-testing.</td></tr>
+            <tr><td><code>onTapResolved</code> / <code>onLongPressResolved</code></td><td>null</td><td>Typed <code>MapTapResult</code> with feature.</td></tr>
+            <tr><td><code>onMapTap</code> / <code>onMapLongPress</code></td><td>null</td><td>Raw plugin callbacks; ignored when a resolved callback is set.</td></tr>
+            <tr><td><code>onMapInitialized</code></td><td>null</td><td>Native controller as soon as it exists.</td></tr>
+            <tr><td><code>onMapReady</code></td><td>null</td><td>Fires after the style loads — run layer setup here.</td></tr>
+            <tr><td><code>minZoom</code> / <code>maxZoom</code></td><td>4 / 22</td><td>Native zoom bounds.</td></tr>
+            <tr><td><code>tapTolerance</code></td><td>10</td><td>Hit radius in logical pixels.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><code>MapLayerService</code> public surface</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>ensureEagerLayers(controller, {feature})</code></td><td>Applies every <code>eager</code> layer, optionally scoped to one feature.</td></tr>
+            <tr><td><code>ensureGroup(controller, group, {feature})</code></td><td>Applies one group. Safe to repeat.</td></tr>
+            <tr><td><code>ensureDefinitions(controller, defs)</code></td><td>Applies an explicit ordered list.</td></tr>
+            <tr><td><code>ensureLayer(controller, def)</code></td><td>Ensures one layer exists with its source and images.</td></tr>
+            <tr><td><code>activateLayer(controller, def, {visible})</code></td><td>Guaranteed end state: ensures source, rebuilds the layer fresh, sets visibility.</td></tr>
+            <tr><td><code>refreshLayerData(controller, def, {visibility})</code></td><td>Drops and refetches a source and rebuilds all dependent layers.</td></tr>
+            <tr><td><code>setVisible(controller, id, visible)</code></td><td>Raw visibility toggle (serialized).</td></tr>
+            <tr><td><code>updateOpacity / updateOpacityFor</code></td><td>Paint-setter opacity with automatic rebuild fallback.</td></tr>
+            <tr><td><code>updateExaggeration(controller, def, value)</code></td><td>Hillshade exaggeration without a re-add.</td></tr>
+            <tr><td><code>updateLayer(controller, old, next)</code></td><td>Runtime repaint from <code>copyWith</code>.</td></tr>
+            <tr><td><code>tappableLayers()</code></td><td>Hit-test order: runtime layers first, then catalog top-first.</td></tr>
+            <tr><td><code>featureAt(controller, {point, rect})</code></td><td>Resolves the topmost tappable feature.</td></tr>
+            <tr><td><code>registerRuntimeLayers / unregisterRuntimeLayer / clearRuntimeLayers</code></td><td>Tap ordering/labels for app-created layers.</td></tr>
+            <tr><td><code>static withOpacity(def, value)</code></td><td>Returns a copy with the kind's opacity channel set.</td></tr>
+            <tr><td><code>dispose()</code></td><td>Clears runtime layer registration.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">
+        All mutating calls are serialized internally. One layer's failure is
+        recorded in <code>MapLayersResult</code> and never aborts its siblings.
+      </p>
+    </section>
+
+    <section id="architecture">
+      <h2>Architecture &amp; DI <a class="anchor" href="#architecture" aria-label="Link to Architecture">#</a></h2>
+      <p class="lede">
+        MapForge deliberately ships without DI annotations. It fits whichever
+        state-management and injection system you already use.
+      </p>
+
+      <h3>A clean layout</h3>
+      <div class="code">
+        <header><span>text</span><button class="copy" type="button">Copy</button></header>
+<pre><code>lib/features/map/
+  presentation/
+    map/
+      screen/map_screen.dart        # creates + disposes the controller
+      di/map_module.dart            # catalog + service bindings (if using get_it)
+      logging/app_map_logger.dart   # AppLogger → MapLogger adapter
+  routes/map_routes.dart            # feature-owned routes
+assets/map/catalog.v1.json          # app-owned catalog</code></pre>
+      </div>
+
+      <h3>What to inject and what to construct</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Object</th><th>Lifetime</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>AssetLayerCatalog</code></td><td>Singleton (optional)</td><td>Parses the asset once; safe to share across screens.</td></tr>
+            <tr><td><code>MapLayerService</code></td><td>Singleton (optional)</td><td>Holds runtime layer registrations; call <code>clearRuntimeLayers()</code> per screen or use per-screen instances.</td></tr>
+            <tr><td><code>MapForgeController</code></td><td>Per screen</td><td>Holds camera/visibility/failure state for that map only.</td></tr>
+            <tr><td><code>MapLogger</code></td><td>Singleton adapter</td><td>Bridges your app logger to the package contract.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code">
+        <header><span>Dart — get_it / injectable module</span><button class="copy" type="button">Copy</button></header>
+<pre><code>@module
+abstract class MapModule {
+  @lazySingleton
+  LayerCatalog layerCatalog() =&gt; AssetLayerCatalog();
+
+  @lazySingleton
+  MapLayerService mapLayerService(
+    LayerCatalog catalog,
+    AppLogger logger,
+  ) =&gt; MapLayerService(catalog, _AppMapLogger(logger));
+}
+
+class _AppMapLogger implements MapLogger {
+  _AppMapLogger(this._logger);
+
+  final AppLogger _logger;
+
+  @override
+  void info(String message) =&gt; _logger.info(message, name: 'map');
+
+  @override
+  void warning(String message) =&gt; _logger.warning(message, name: 'map');
+}</code></pre>
+      </div>
+
+      <div class="callout note">
+        <span class="callout-title">A singleton service and runtime layers</span>
+        <p>
+          Runtime layer registrations live on the service. If the service is a
+          singleton and two screens add runtime layers, call
+          <code>clearRuntimeLayers()</code> when each screen goes away — or create
+          the service per screen. The controller itself is always per screen.
+        </p>
+      </div>
+
+      <h3>State management</h3>
+      <ul>
+        <li><strong>No framework?</strong> Use <code>ListenableBuilder</code> on the controller; it is a <code>ChangeNotifier</code>.</li>
+        <li><strong>Bloc/Cubit?</strong> Either call controller methods from your Cubit, or use the low-level API and keep camera state in the Cubit.</li>
+        <li><strong>Riverpod?</strong> Create the controller in a <code>StatefulWidget</code> or <code>autoDispose</code> provider; do not expose it as a global.</li>
+      </ul>
+    </section>
+
+    <section id="performance">
+      <h2>Performance checklist <a class="anchor" href="#performance" aria-label="Link to Performance">#</a></h2>
+      <p class="lede">
+        Most map performance problems are layer churn, not rendering. MapForge is
+        built to avoid it — here is how to keep it that way.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Do</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Mark only base layers <code>eager</code></td><td>Every eager layer runs at style load. Push overlays into lazy groups.</td></tr>
+            <tr><td>Use <code>setLayerOpacity</code> / <code>updateLayer</code></td><td>Paint setters avoid remove/re-add flicker and lost feature state.</td></tr>
+            <tr><td>Render UI through <code>overlay</code></td><td>The view rebuilds the platform widget only when the camera changes; overlays rebuild independently.</td></tr>
+            <tr><td>Clear runtime layers on screen exit</td><td>Prevents stale tap entries and duplicated markers.</td></tr>
+            <tr><td>Keep styles and sources off the main isolate's critical path</td><td>Large inline GeoJSON still has to be decoded; prefer URLs for big datasets.</td></tr>
+            <tr><td>Tune <code>tapTolerance</code> per screen</td><td>Wide tolerance costs more native queries; narrow tolerance frustrates touch users.</td></tr>
+            <tr><td>Reuse one catalog parse</td><td><code>AssetLayerCatalog</code> caches the parse for the process lifetime.</td></tr>
+            <tr><td>Dispose controllers</td><td>Closes the command stream and clears per-screen state; prevents leaks on repeated navigation.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <span class="callout-title">Platform views and scrollables</span>
+        <p>
+          Don't put a map inside a <code>ListView</code> or a route transition that
+          rebuilds it constantly. Size it with the screen layout and keep it
+          stable; use overlays for controls.
+        </p>
+      </div>
+
+      <h3>Debugging a slow first frame</h3>
+      <ol>
+        <li>Count eager layers and screen groups. Each is a native add at style load.</li>
+        <li>Check whether a huge GeoJSON is inlined in the catalog; move it to a URL or a compact tile source.</li>
+        <li>Watch <code>DebugMapLogger</code> output for repeated removes/adds — usually a toggle route that bypasses paint setters.</li>
+        <li>Confirm you aren't creating a new controller in <code>build()</code>.</li>
+      </ol>
+    </section>
+
+    <section id="testing">
+      <h2>Testing <a class="anchor" href="#testing" aria-label="Link to Testing">#</a></h2>
+      <p class="lede">
+        Catalog parsing and controller behavior are pure Dart and fast to test.
+        The native map is best covered by an integration test or a device run.
+      </p>
+
+      <h3>Catalog tests without an asset bundle</h3>
+      <div class="code">
+        <header><span>Dart — test</span><button class="copy" type="button">Copy</button></header>
+<pre><code>import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:map_forge/map_forge.dart';
+
+void main() {
+  test('catalog joins sources and scopes screens', () {
+    final parsed = AssetLayerCatalog.parseCatalog(
+      catalogDoc: jsonDecode('''
+      {
+        "shared": {
+          "sources": {
+            "towns": { "type": "geojson", "data": "https://x/towns.geojson" }
+          }
+        },
+        "features": {
+          "home": {
+            "layers": [
+              {
+                "id": "towns_circles",
+                "sourceId": "towns",
+                "group": "places",
+                "kind": "circle",
+                "paint": { "circleRadius": 6 }
+              }
+            ]
+          }
+        },
+        "screens": {
+          "home": {
+            "camera": { "center": [93.75, 25.55], "zoom": 8 },
+            "features": ["home"],
+            "groups": ["places"]
+          }
+        }
+      }
+      '''),
+      strictKeys: true,
+    );
+
+    expect(parsed.definitions.single.id, 'towns_circles');
+    expect(parsed.definitions.single.source, isA&lt;GeoJsonSource&gt;());
+    expect(parsed.screens['home']!.camera.zoom, 8);
+  });
+}</code></pre>
+      </div>
+
+      <h3>Controller tests with a fake catalog</h3>
+      <div class="code">
+        <header><span>Dart — test</span><button class="copy" type="button">Copy</button></header>
+<pre><code>class FakeCatalog implements LayerCatalog, ScreenCatalog {
+  FakeCatalog(this.defs, {this.screens = const {}});
+
+  final List&lt;LayerDefinition&gt; defs;
+  final Map&lt;String, ScreenConfig&gt; screens;
+
+  @override
+  Future&lt;List&lt;LayerDefinition&gt;&gt; load() async =&gt; defs;
+
+  @override
+  Future&lt;ScreenConfig?&gt; screen(String name) async =&gt; screens[name];
+}
+
+test('load scopes layers to the screen', () async {
+  final map = MapForgeController(
+    catalog: FakeCatalog(
+      const [layerHome, layerOther],
+      screens: {'home': homeConfig},
+    ),
+    screen: 'home',
+  );
+
+  await map.load();
+
+  expect(map.layers.map((d) =&gt; d.id), ['towns_circles']);
+  expect(map.state.zoom, 8);
+});</code></pre>
+      </div>
+
+      <h3>Command tests</h3>
+      <div class="code">
+        <header><span>Dart — test</span><button class="copy" type="button">Copy</button></header>
+<pre><code>test('setUserTracking emits a command and flips the flag', () async {
+  final map = MapForgeController(catalog: FakeCatalog(const []));
+  final received = &lt;MapCommand&gt;[];
+  final sub = map.commands.listen(received.add);
+
+  map.setUserTracking(enabled: true);
+  await pumpEventQueue();
+
+  expect(map.isFollowingUser, isTrue);
+  expect(received.single, isA&lt;TrackUserLocation&gt;());
+
+  await sub.cancel();
+  map.dispose();
+});</code></pre>
+      </div>
+
+      <h3>Widget and integration tests</h3>
+      <ul>
+        <li>Native platform views don't render in <code>flutter test</code>; test your overlay widgets (layer panel, cards) by passing a controller directly.</li>
+        <li>Use <code>NoopMapLogger</code> in tests to keep output clean.</li>
+        <li>For end-to-end map behavior, use <code>integration_test</code> on a device/emulator, or assert on controller state in a small host app.</li>
+        <li>Wrap permission plugins behind an interface so the UI's “denied / permanently denied” paths are testable without platform channels.</li>
+      </ul>
+    </section>
+
+    <section id="recipes">
+      <h2>Recipes <a class="anchor" href="#recipes" aria-label="Link to Recipes">#</a></h2>
+      <p class="lede">
+        Small, copy-paste solutions for the situations that come up most.
+      </p>
+
+      <h3>Fly to a result and show it</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>void openResult(SearchResult result) {
+  _map.animateTo(target: result.point, zoom: 15);
+  // Optional: select programmatically by feeding the same feature shape
+  // your tap handler produces, or open a details sheet directly.
+}</code></pre>
+      </div>
+
+      <h3>Choropleth from a property</h3>
+      <div class="code">
+        <header><span>JSON</span><button class="copy" type="button">Copy</button></header>
+<pre><code>{
+  "id": "districts_fill",
+  "sourceId": "districts",
+  "group": "districts",
+  "kind": "fill",
+  "label": "Districts",
+  "tappable": false,
+  "paint": {
+    "fillOpacity": 0.7,
+    "fillColor": [
+      "interpolate", ["linear"], ["get", "density"],
+      0, "#f7fbff",
+      50, "#6baed6",
+      100, "#08306b"
+    ]
+  }
+}</code></pre>
+      </div>
+
+      <h3>Retry failed layers</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>Future&lt;void&gt; retryFailed() async {
+  for (final id in _map.failures.keys.toList()) {
+    // Heals a layer lost to a style reload; ignores an unknown id.
+    await _map.setLayerVisible(id, true);
+
+    // If the data itself never arrived, force a refetch through the service:
+    final def = _map.layers.firstWhere((d) =&gt; d.id == id);
+    final native = _native; // captured from onMapInitialized
+    if (_map.failureFor(id) != null &amp;&amp; native != null) {
+      await _map.layerService.refreshLayerData(
+        native,
+        def,
+        visibility: {for (final d in _map.layers) d.id: _map.isVisible(d.id)},
+      );
+    }
+  }
+}</code></pre>
+      </div>
+
+      <h3>Screen-specific layer panel</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>List&lt;LayerDefinition&gt; baseLayers = _map.layersFor(group: 'base');
+List&lt;LayerDefinition&gt; overlays = _map.layersFor(group: 'overlays');</code></pre>
+      </div>
+
+      <h3>Follow + recenter button</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>// Already following: call again to re-center on the next fix.
+if (_map.isFollowingUser) {
+  _map.setUserTracking(enabled: true);
+} else {
+  _map.resetCamera();          // optional: return to the screen's home view
+  _map.setUserTracking(enabled: true);
+}</code></pre>
+      </div>
+
+      <h3>Reset and zoom-to-fit-ish</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>_map.resetCamera();                       // screen camera
+_map.control(zoom: _map.minZoom);         // widen to the screen's minimum
+</code></pre>
+      </div>
+
+      <h3>Show a tapped feature in a side card</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>overlay: (context, map) =&gt; Stack(
+  children: [
+    if (_lastTap != null)
+      Positioned(
+        left: 12,
+        top: 12,
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(_lastTap!.feature?.title ?? 'Empty space'),
+          ),
+        ),
+      ),
+  ],
+),</code></pre>
+      </div>
+    </section>
+
+    <section id="api">
+      <h2>API reference <a class="anchor" href="#api" aria-label="Link to API reference">#</a></h2>
+      <p class="lede">
+        A compact map of the public surface. Everything here is exported from
+        <code>package:map_forge/map_forge.dart</code>.
+      </p>
+
+      <h3><code>MapForgeController</code></h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>MapForgeController({
+  required LayerCatalog catalog,
+  String? screen,
+  MapLogger logger = const NoopMapLogger(),
+  MapViewState? initialState,
+})</code></pre>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Member</th><th>Kind</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><code>state</code></td><td><code>MapViewState</code></td><td>Live camera snapshot.</td></tr>
+            <tr><td><code>homeState</code></td><td><code>MapViewState</code></td><td>Reset target.</td></tr>
+            <tr><td><code>screen</code></td><td><code>String?</code></td><td>Catalog screen name.</td></tr>
+            <tr><td><code>config</code></td><td><code>ScreenConfig?</code></td><td>Resolved screen entry.</td></tr>
+            <tr><td><code>layers</code></td><td><code>List&lt;LayerDefinition&gt;</code></td><td>Screen-scoped, drawing order.</td></tr>
+            <tr><td><code>failures</code> / <code>failureFor(id)</code> / <code>lastError</code></td><td>diagnostics</td><td>Per-layer cause and most recent error.</td></tr>
+            <tr><td><code>isAttached</code></td><td><code>bool</code></td><td>True after the native controller is attached.</td></tr>
+            <tr><td><code>isFollowingUser</code></td><td><code>bool</code></td><td>Last tracking intent.</td></tr>
+            <tr><td><code>minZoom</code> / <code>maxZoom</code></td><td><code>double</code></td><td>Screen bounds with 4/22 fallbacks.</td></tr>
+            <tr><td><code>commands</code></td><td><code>Stream&lt;MapCommand&gt;</code></td><td>Consumed by the view; don't double-listen.</td></tr>
+            <tr><td><code>layerService</code></td><td><code>MapLayerService</code></td><td>Escape hatch for runtime layers/refetch.</td></tr>
+            <tr><td><code>load()</code> / <code>attach()</code> / <code>detach()</code></td><td>lifecycle</td><td>Idempotent; called by the view where relevant.</td></tr>
+            <tr><td><code>ensureGroup(group)</code></td><td><code>Future&lt;MapLayersResult?&gt;</code></td><td>Lazy group load.</td></tr>
+            <tr><td><code>setLayerVisible</code>, <code>setLayerOpacity</code>, <code>updateLayer</code></td><td>layers</td><td>See <a href="#layers">Layers at runtime</a>.</td></tr>
+            <tr><td><code>registerRuntimeLayers</code> / <code>clearRuntimeLayers</code></td><td>runtime</td><td>Tap ordering and labels.</td></tr>
+            <tr><td><code>animateTo</code>, <code>moveTo</code>, <code>control</code>, <code>resetCamera</code></td><td>camera</td><td>Intent methods.</td></tr>
+            <tr><td><code>setUserTracking(enabled:)</code></td><td>location</td><td>See <a href="#location">Device location</a>.</td></tr>
+            <tr><td><code>cameraChanged(state)</code></td><td>view callback</td><td>Called by <code>MapForgeView</code>; don't call from UI.</td></tr>
+            <tr><td><code>dispose()</code></td><td>lifecycle</td><td>Closes commands and clears runtime layers.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><code>MapForgeView</code></h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>MapForgeView({
+  required MapForgeController controller,
+  String styleString = 'https://demotiles.maplibre.org/style.json',
+  ValueChanged&lt;MapTapResult&gt;? onTap,
+  ValueChanged&lt;MapTapResult&gt;? onLongPress,
+  Widget Function(BuildContext, MapForgeController)? overlay,
+  OnMapInitialized? onMapInitialized,
+  double tapTolerance = 10.0,
+})</code></pre>
+      </div>
+      <p class="muted">
+        The widget owns no state beyond the camera it mirrors. It never disposes
+        the controller.
+      </p>
+
+      <h3>Models</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Type</th><th>Fields</th><th>Helpers</th></tr></thead>
+          <tbody>
+            <tr><td><code>MapPoint</code></td><td><code>latitude</code>, <code>longitude</code></td><td><code>fromLatLong</code>, <code>latLng</code> extension</td></tr>
+            <tr><td><code>MapViewState</code></td><td><code>center</code>, <code>zoom</code>, <code>tilt</code>, <code>bearing</code>, <code>boundingBox</code>, <code>focusPoint</code>, <code>resetVersion</code></td><td><code>copyWith</code>, <code>cameraPosition</code> extension</td></tr>
+            <tr><td><code>MapTapResult</code></td><td><code>point</code>, <code>screenPoint</code>, <code>feature</code></td><td>—</td></tr>
+            <tr><td><code>SelectedFeature</code></td><td><code>layerId</code>, <code>layerLabel</code>, <code>featureId</code>, <code>point</code>, <code>properties</code></td><td><code>title</code>, <code>displayLabel</code></td></tr>
+            <tr><td><code>MapLayersResult</code></td><td><code>applied</code>, <code>failed</code>, <code>errors</code></td><td><code>allReady</code>, <code>errorFor</code></td></tr>
+            <tr><td><code>ScreenConfig</code></td><td><code>name</code>, <code>camera</code>, <code>minZoom</code>, <code>maxZoom</code>, <code>features</code>, <code>groups</code></td><td><code>center</code>, <code>includesFeature</code>, <code>loadsGroup</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Catalog types</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Type</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>LayerCatalog</code></td><td>Interface: <code>Future&lt;List&lt;LayerDefinition&gt;&gt; load()</code>. Implement it for remote catalogs.</td></tr>
+            <tr><td><code>ScreenCatalog</code></td><td>Optional interface: <code>Future&lt;ScreenConfig?&gt; screen(String)</code>. Checked at runtime by the controller.</td></tr>
+            <tr><td><code>AssetLayerCatalog</code></td><td>JSON asset parser + cache. Also exposes <code>parseCatalog</code> / <code>joinCatalog</code> for tests.</td></tr>
+            <tr><td><code>LayerDefinition</code></td><td>One layer. Key fields: <code>id</code>, <code>sourceId</code>, <code>group</code>, <code>feature</code>, <code>kind</code>, <code>source</code>, <code>eager</code>, <code>visible</code>, <code>label</code>, <code>toggleable</code>, <code>tappable</code>; helpers <code>supportsOpacity</code>, <code>supportsExaggeration</code>, <code>needsSource</code>.</td></tr>
+            <tr><td><code>LayerSource</code> family</td><td><code>RasterTilesSource</code>, <code>RasterDemSource</code>, <code>VectorUrlSource</code>, <code>GeoJsonSource</code>.</td></tr>
+            <tr><td><code>MapLogger</code></td><td><code>info</code> / <code>warning</code>. Built-ins: <code>NoopMapLogger</code>, <code>DebugMapLogger</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="troubleshooting">
+      <h2>Troubleshooting <a class="anchor" href="#troubleshooting" aria-label="Link to Troubleshooting">#</a></h2>
+      <p class="lede">
+        Start with <code>DebugMapLogger</code> and <code>controller.failures</code> —
+        they usually name the missing layer or asset.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Blank or black map</td>
+              <td>Unreachable style, missing <code>INTERNET</code> permission in release, cleartext HTTP blocked, or no WebGL2/CORS on web</td>
+              <td>Open the style URL in a browser; add the permission; use HTTPS; check the browser console.</td>
+            </tr>
+            <tr>
+              <td>Map renders, no layers</td>
+              <td>Catalog asset path mismatch, screen <code>features</code> scoping, lazy group not loaded, or source data offline</td>
+              <td>Check <code>controller.failures</code> and <code>errorFor(id)</code>; verify <code>assets</code> registration; call <code>ensureGroup</code> or toggle the layer.</td>
+            </tr>
+            <tr>
+              <td>Parser throws <code>FormatException</code></td>
+              <td>Unknown key with <code>strictKeys</code>, duplicate source id, missing <code>features</code>, or cross-feature source reference</td>
+              <td>The message names the feature/layer/key. Fix the JSON; remember coordinates are <code>[lon, lat]</code>.</td>
+            </tr>
+            <tr>
+              <td>Layer missing after a style reload</td>
+              <td>Native layers were dropped with the old style</td>
+              <td><code>attach()</code> re-runs on each style load. Toggling the layer on also heals it via <code>activateLayer</code>.</td>
+            </tr>
+            <tr>
+              <td>“Already exists” errors</td>
+              <td>Concurrent layer adds or an old plugin version</td>
+              <td>Keep mutations on the service (serialized); upgrade <code>maplibre_gl</code>; already-exists races are swallowed where the end state is correct.</td>
+            </tr>
+            <tr>
+              <td>Taps never fire</td>
+              <td><code>onTap</code> not passed to <code>MapForgeView</code>, layer not <code>tappable</code>, hidden, or not loaded</td>
+              <td>Use <code>onTap</code> (resolved) rather than the raw plugin callback; confirm the layer is visible and loaded; widen <code>tapTolerance</code>.</td>
+            </tr>
+            <tr>
+              <td>Feature is always null</td>
+              <td>Decorative layer is <code>tappable: false</code>, or the tap is on an unregistered runtime layer</td>
+              <td>Enable tappability; register runtime definitions before expecting hits.</td>
+            </tr>
+            <tr>
+              <td>Location button does nothing</td>
+              <td>Missing manifest/Info.plist entries, iOS Podfile macro absent, permission denied, or location services off</td>
+              <td>Add the platform setup, request permission in the app, and check the view's log line <code>user tracking unavailable</code>.</td>
+            </tr>
+            <tr>
+              <td>Camera buttons do nothing</td>
+              <td>Command emitted before <code>attach()</code>, or a second listener consumed the stream</td>
+              <td>Use one view/subscription; commands are dropped until a native controller exists.</td>
+            </tr>
+            <tr>
+              <td>Controls hidden behind the map</td>
+              <td>Widgets placed inside the platform view's tree</td>
+              <td>Use <code>overlay</code> on <code>MapForgeView</code>, or a sibling in a <code>Stack</code>.</td>
+            </tr>
+            <tr>
+              <td>Controller state stops updating</td>
+              <td>Controller disposed while the view is mounted, or a shared singleton reused across screens</td>
+              <td>Dispose with the screen; create one controller per live map.</td>
+            </tr>
+            <tr>
+              <td><code>MissingPluginException</code> after adding the package</td>
+              <td>Native side not rebuilt</td>
+              <td>Stop the app, run <code>flutter clean</code>, rebuild (not just hot reload).</td>
+            </tr>
+            <tr>
+              <td>Hot reload shows stale map state</td>
+              <td>Native/platform view survived the reload</td>
+              <td>Hot restart for controller/catalog changes; full rebuild for native config changes.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Minimal debug harness</h3>
+      <div class="code">
+        <header><span>Dart</span><button class="copy" type="button">Copy</button></header>
+<pre><code>late final MapForgeController _map = MapForgeController(
+  catalog: AssetLayerCatalog(
+    catalogPath: 'assets/map/catalog.v1.json',
+    strictKeys: true,
+  ),
+  screen: 'home',
+  logger: const DebugMapLogger(), // logs layer setup and failures
+);
+
+// After load/attach:
+debugPrint('layers: ${_map.layers.map((d) =&gt; d.id).toList()}');
+debugPrint('failures: ${_map.failures}');
+debugPrint('attached: ${_map.isAttached}');</code></pre>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2>Compatibility &amp; FAQ <a class="anchor" href="#faq" aria-label="Link to FAQ">#</a></h2>
+
+      <h3>Platform support</h3>
+      <p>
+        <strong>Android</strong> (API 21+), <strong>iOS</strong> (13+), and
+        <strong>web</strong> (WebGL2) via <code>maplibre_gl</code>. Desktop is not
+        supported by the plugin. Native map rendering, gestures, layer paint
+        setters, and the user-location puck come from the platform engines; test
+        appearance-sensitive work on real devices.
+      </p>
+
+      <h3>Common questions</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Does MapForge fetch or cache tiles?</td>
+              <td>No. The native SDK fetches styles, tiles, and GeoJSON. MapForge only describes and applies layers.</td>
+            </tr>
+            <tr>
+              <td>Can I use a remote catalog?</td>
+              <td>Yes — implement <code>LayerCatalog</code> (and <code>ScreenCatalog</code> for screens) and fetch/decode JSON however you like.</td>
+            </tr>
+            <tr>
+              <td>Does it support offline maps?</td>
+              <td>Indirectly: point sources at local/cached tiles or use the plugin's offline APIs. MapForge itself does no caching.</td>
+            </tr>
+            <tr>
+              <td>Can I add my own map command?</td>
+              <td><code>MapCommand</code> is a sealed family; adding one means editing the package and handling it in <code>MapView</code>. For app-only needs, use <code>onMapInitialized</code> to access the native controller directly.</td>
+            </tr>
+            <tr>
+              <td>Why is there no DI in the package?</td>
+              <td>So it works with get_it, injectable, Riverpod, Bloc, or manual construction. The library stays app-agnostic.</td>
+            </tr>
+            <tr>
+              <td>Can I use it with Bloc/Cubit?</td>
+              <td>Yes — either call controller methods from your Cubit, or use the low-level <code>MapView</code> and keep the camera snapshot/commands in the Cubit.</td>
+            </tr>
+            <tr>
+              <td>Is it safe to reuse one controller for two screens?</td>
+              <td>No. Visibility, camera, and failures are per-screen. Create and dispose one per live map.</td>
+            </tr>
+            <tr>
+              <td>How do I change the style at runtime?</td>
+              <td>Change <code>MapForgeView.styleString</code>; the view calls <code>setStyle</code> and re-attaches on style load. Prefer navigation if the whole experience changes.</td>
+            </tr>
+            <tr>
+              <td>Where do I put labels/text?</td>
+              <td>In symbol layers with <code>textField</code>/<code>textColor</code>/<code>textSize</code>. The style must provide glyphs.</td>
+            </tr>
+            <tr>
+              <td>Can I animate layer paint?</td>
+              <td>Not built-in. Update paint with <code>updateLayer</code>; animate by driving values from an <code>AnimationController</code> at a sensible frame rate.</td>
+            </tr>
+            <tr>
+              <td>Does tapping a label hit the symbol layer?</td>
+              <td>Hit-testing is per layer; text placement can be offset from the point. Widen <code>tapTolerance</code> or make the underlying circle layer tappable.</td>
+            </tr>
+            <tr>
+              <td>What about RTL, theming, and localization?</td>
+              <td>MapForge ships no UI strings. Panels, buttons, and dialogs are your widgets, so your theme and localization apply normally.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout tip">
+        <span class="callout-title">Versioning</span>
+        <p>
+          This guide targets MapForge <strong>0.6.0</strong>. See
+          <code>CHANGELOG.md</code> for behavior changes; the README has the short
+          version of every section here.
+        </p>
+      </div>
+    </section>
+
+    <footer>
+      <p>
+        MapForge · Flutter map kit for MapLibre · Guide generated for v0.6.0.
+        Open <code>README.md</code> for the condensed version and
+        <code>CHANGELOG.md</code> for release history.
+      </p>
+      <p class="muted">
+        This document is self-contained: no external fonts, scripts, or network
+        requests. Copy, print, or ship it with the package.
+      </p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  // Copy buttons ---------------------------------------------------------
+  function fallbackCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); } catch (_) {}
+    document.body.removeChild(area);
+  }
+
+  document.querySelectorAll('.code').forEach(function (block) {
+    var button = block.querySelector('.copy');
+    var code = block.querySelector('code');
+    if (!button || !code) return;
+    button.addEventListener('click', function () {
+      var text = code.innerText;
+      var done = function (label) {
+        button.textContent = label;
+        setTimeout(function () { button.textContent = 'Copy'; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { done('Copied'); },
+          function () { fallbackCopy(text); done('Copied'); }
+        );
+      } else {
+        fallbackCopy(text);
+        done('Copied');
+      }
+    });
+  });
+
+  // Scroll-spy -----------------------------------------------------------
+  var links = Array.prototype.slice.call(
+    document.querySelectorAll('.toc a[href^="#"]')
+  );
+  var sections = links
+    .map(function (link) { return document.querySelector(link.getAttribute('href')); })
+    .filter(Boolean);
+
+  function setActive(id) {
+    links.forEach(function (link) {
+      link.classList.toggle('active', link.getAttribute('href') === '#' + id);
+    });
+  }
+
+  if ('IntersectionObserver' in window && sections.length) {
+    var visible = new Map();
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        visible.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
+      });
+      var best = null;
+      visible.forEach(function (ratio, id) {
+        if (ratio > 0 && (!best || ratio > best.ratio)) {
+          best = { id: id, ratio: ratio };
+        }
+      });
+      if (best) setActive(best.id);
+    }, { rootMargin: '-15% 0px -65% 0px', threshold: [0, 0.05, 0.25, 0.5] });
+
+    sections.forEach(function (section) { observer.observe(section); });
+  }
+})();
+</script>
+</body>
+</html>
