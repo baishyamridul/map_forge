@@ -269,6 +269,7 @@ class _MapViewState extends State<MapView> {
       onMapClick: _handleTap,
       onMapLongClick: _handleLongPress,
       trackCameraPosition: true,
+      myLocationEnabled: true,
       tiltGesturesEnabled: true,
       rotateGesturesEnabled: true,
       logoEnabled: false,
@@ -339,6 +340,25 @@ class _MapViewState extends State<MapView> {
           ),
         );
         break;
+      case TrackUserLocation():
+        await _setUserTracking(controller, mapCommand.enabled);
+        break;
+    }
+  }
+
+  /// Drives the native location tracking mode. Failures (missing permission,
+  /// location services disabled) are swallowed with a log: the map keeps
+  /// working, and the host app owns permission prompts and messaging.
+  Future<void> _setUserTracking(
+    MapLibreMapController controller,
+    bool enabled,
+  ) async {
+    try {
+      await controller.updateMyLocationTrackingMode(
+        enabled ? MyLocationTrackingMode.tracking : MyLocationTrackingMode.none,
+      );
+    } catch (error) {
+      debugPrint('map_forge: user tracking unavailable: $error');
     }
   }
 

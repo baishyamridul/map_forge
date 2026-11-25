@@ -41,3 +41,14 @@ class ResetCamera extends MapCommand {
 
   const ResetCamera({required this.mapViewState});
 }
+
+/// Starts or stops following the device's current location.
+///
+/// Enabling requires the host app to hold location permission (Android runtime
+/// permission; iOS `NSLocationWhenInUseUsageDescription`); the view only drives
+/// the native tracking mode and never asks for permission itself.
+class TrackUserLocation extends MapCommand {
+  const TrackUserLocation({required this.enabled});
+
+  final bool enabled;
+}
