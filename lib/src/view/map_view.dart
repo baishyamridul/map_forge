@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show Point;
+import 'dart:math' show Point, max;
 
 import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -100,6 +100,10 @@ class _MapViewState extends State<MapView> {
   /// dropping them, so a fast measure sequence keeps every point.
   Future<void> _tapQueue = Future.value();
 
+  /// True while the native location component drives the camera; parent
+  /// camera snapshots are then echoes of the follow animation, not intents.
+  bool _userTracking = false;
+
   @override
   void initState() {
     super.initState();
@@ -138,10 +142,12 @@ class _MapViewState extends State<MapView> {
 
   /// Applies an externally pushed camera snapshot. Compares against the live
   /// native camera first, so the snapshot echoed by `onMapViewState` does not
-  /// bounce back into another camera move.
+  /// bounce back into another camera move. Ignored while the location
+  /// component owns the camera, otherwise a stale echo would rewind the
+  /// follow animation.
   void _syncCamera(MapViewState next) {
     final controller = _mapController;
-    if (controller == null) return;
+    if (controller == null || _userTracking) return;
     final live = controller.cameraPosition;
     if (live != null && _sameCamera(live, next)) return;
     unawaited(
@@ -346,9 +352,17 @@ class _MapViewState extends State<MapView> {
     }
   }
 
-  /// Drives the native location tracking mode. Failures (missing permission,
-  /// location services disabled) are swallowed with a log: the map keeps
-  /// working, and the host app owns permission prompts and messaging.
+  /// Closest zoom applied when focusing the user; an already closer camera
+  /// keeps its zoom so a manual zoom-in is never thrown away.
+  static const double _userFocusZoom = 15;
+
+  /// Drives the native location tracking mode. Enabling also jumps the camera
+  /// to the last known fix so the map focuses on the device immediately,
+  /// while tracking mode keeps recentering it as new fixes arrive.
+  ///
+  /// Failures (missing permission, location services disabled) are swallowed
+  /// with a log: the map keeps working, and the host app owns permission
+  /// prompts and messaging.
   Future<void> _setUserTracking(
     MapLibreMapController controller,
     bool enabled,
@@ -356,6 +370,29 @@ class _MapViewState extends State<MapView> {
     try {
       await controller.updateMyLocationTrackingMode(
         enabled ? MyLocationTrackingMode.tracking : MyLocationTrackingMode.none,
+      );
+      _userTracking = enabled;
+      if (!enabled) return;
+
+      // Tracking only recenters once a fix arrives; a cached fix makes the
+      // button feel immediate and gives the animation a starting point.
+      final target = await controller.requestMyLocationLatLng();
+      if (target == null) return;
+
+      final live = controller.cameraPosition;
+      final zoom = max(
+        live?.zoom ?? widget.mapViewState.zoom,
+        _userFocusZoom,
+      ).toDouble();
+      await controller.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(
+            target: target,
+            zoom: zoom,
+            tilt: live?.tilt ?? widget.mapViewState.tilt,
+            bearing: live?.bearing ?? widget.mapViewState.bearing,
+          ),
+        ),
       );
     } catch (error) {
       debugPrint('map_forge: user tracking unavailable: $error');

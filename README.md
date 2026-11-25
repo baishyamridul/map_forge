@@ -198,6 +198,11 @@ tilt: ..., bearing: ...)`; the view translates it into
 when the parent swaps command streams, so navigating between screens keeps the
 controls working.
 
+To follow the device, emit `TrackUserLocation(enabled: true)`. The view turns
+on native location tracking, focuses the camera on the last known fix, and
+keeps recentering as new fixes arrive; `enabled: false` stops following. The
+host app must hold location permission first — the view never prompts.
+
 ## Reuse contract
 
 - **Imports:** Flutter, `maplibre_gl`, `equatable` only. Never app code,
