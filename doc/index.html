@@ -373,6 +373,9 @@ footer {
       <a href="#api">API reference</a>
       <a href="#troubleshooting">Troubleshooting</a>
       <a href="#faq">Compatibility &amp; FAQ</a>
+      <div class="toc-gap"></div>
+      <div class="toc-label">More</div>
+      <a href="examples.html">Examples cookbook</a>
     </nav>
 
     <div class="sidebar-note">
@@ -2366,6 +2369,10 @@ debugPrint('attached: ${_map.isAttached}');</code></pre>
     links.forEach(function (link) {
       link.classList.toggle('active', link.getAttribute('href') === '#' + id);
     });
+  }
+
+  if (sections.length) {
+    setActive(sections[0].id);
   }
 
   if ('IntersectionObserver' in window && sections.length) {

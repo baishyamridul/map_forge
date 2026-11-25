@@ -40,6 +40,10 @@ The full integration guide is a standalone HTML file, kept offline-friendly:
 - [`doc/index.html`](doc/index.html) — install, catalog reference, layer and
   camera walkthroughs, device location, low-level API, recipes, API tables,
   troubleshooting, and FAQ. Open it in a browser.
+- [`doc/examples.html`](doc/examples.html) — 20+ copy-ready examples: basemap
+  and lazy overlays, GeoJSON points/labels, choropleth, heatmap, 3D buildings,
+  hillshade, tap sheets, measuring, runtime markers, camera controls, location
+  follow, multi-screen scoping, retries, style switching, and tests.
 
 ## Install
 
