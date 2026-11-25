@@ -362,6 +362,34 @@ void main() {
     map.dispose();
   });
 
+  test('setUserTracking emits TrackUserLocation and toggles the flag', () async {
+    final map = controller(screen: _schoolScreen());
+    var notified = 0;
+    map.addListener(() => notified++);
+    final received = <MapCommand>[];
+    final subscription = map.commands.listen(received.add);
+
+    map.setUserTracking(enabled: true);
+    await pumpEventQueue();
+
+    expect(map.isFollowingUser, isTrue);
+    expect(notified, 1);
+    expect(
+      received.single,
+      isA<TrackUserLocation>().having((c) => c.enabled, 'enabled', true),
+    );
+
+    map.setUserTracking(enabled: false);
+    await pumpEventQueue();
+
+    expect(map.isFollowingUser, isFalse);
+    expect(notified, 2);
+    expect((received.last as TrackUserLocation).enabled, isFalse);
+
+    await subscription.cancel();
+    map.dispose();
+  });
+
   test('dispose closes the command stream', () async {
     final map = controller(screen: _schoolScreen());
     final done = expectLater(map.commands, emitsDone);

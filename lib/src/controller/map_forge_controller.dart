@@ -62,9 +62,13 @@ class MapForgeController extends ChangeNotifier {
 
   Future<void>? _loading;
   bool _disposed = false;
+  bool _followingUser = false;
 
   /// Camera snapshot kept in sync with the native map.
   MapViewState get state => _state;
+
+  /// True while the camera follows the device's current location.
+  bool get isFollowingUser => _followingUser;
 
   /// Camera to return to on [resetCamera].
   MapViewState get homeState => _homeState;
@@ -375,6 +379,19 @@ class MapForgeController extends ChangeNotifier {
   /// Returns the camera to [homeState] (or [state] when omitted).
   void resetCamera([MapViewState? state]) {
     _emit(ResetCamera(mapViewState: state ?? _homeState));
+  }
+
+  /// Starts or stops following the device's current location.
+  ///
+  /// The host app must hold location permission first; MapForge never
+  /// prompts. Enabling focuses the camera on the last known fix (zoom 15
+  /// unless already closer) and keeps recentering as new fixes arrive;
+  /// disabling stops tracking. Repeated `enabled: true` calls re-center.
+  void setUserTracking({required bool enabled}) {
+    _emit(TrackUserLocation(enabled: enabled));
+    if (_followingUser == enabled) return;
+    _followingUser = enabled;
+    _notify();
   }
 
   /// Called by the view on every camera-idle event.

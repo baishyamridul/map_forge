@@ -1,3 +1,17 @@
+## 0.6.0
+
+- **Follow the device location.** `TrackUserLocation` drives the native
+  location component: it focuses the camera on the last known fix (zoom 15
+  floor; a closer zoom, tilt and bearing are kept) and recenters on every new
+  fix. `MapForgeController.setUserTracking` / `isFollowingUser` expose the same
+  intent to controller-first screens. MapForge never requests permission —
+  the owning app does.
+- **Camera echo guard while following.** Parent camera snapshots are ignored
+  while the location component owns the camera, so a late echo cannot rewind
+  the follow animation.
+- **README: location walkthrough** covering Android/iOS permission entries,
+  the `permission_handler` Podfile macro, and both API levels.
+
 ## 0.5.0
 
 - **Controller-first API.** `MapForgeController` owns one screen's catalog

@@ -162,6 +162,101 @@ Layers created at runtime (fetched markers) register through
 `map.registerRuntimeLayers([...])` and are tapped before catalog layers. Call
 `map.clearRuntimeLayers()` when the screen goes away.
 
+## Following the device location
+
+`TrackUserLocation` drives the native location component: the camera focuses
+on the device and keeps recentering as it moves. MapForge never asks for
+permission and never draws its own control — the app owns both. The native SDK
+draws the blue dot and accuracy ring, because the map is always created with
+`myLocationEnabled: true`.
+
+### Platform setup
+
+Android — `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+```
+
+iOS — `ios/Runner/Info.plist`:
+
+```xml
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Show your location on the map</string>
+```
+
+If you use `permission_handler`, enable its iOS location macro in the
+Podfile's `post_install` block — permissions are excluded by default:
+
+```ruby
+config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
+  '$(inherited)',
+  'PERMISSION_LOCATION_WHENINUSE=1',
+]
+```
+
+### Controller-first API
+
+```dart
+Future<void> toggleUserLocation() async {
+  if (map.isFollowingUser) {
+    map.setUserTracking(enabled: false);
+    return;
+  }
+  final status = await Permission.locationWhenInUse.request();
+  if (status.isGranted || status.isLimited) {
+    map.setUserTracking(enabled: true);
+  }
+}
+
+ListenableBuilder(
+  listenable: map,
+  builder: (context, _) => IconButton(
+    tooltip: map.isFollowingUser ? 'Stop following' : 'Follow my location',
+    icon: Icon(
+      map.isFollowingUser ? Icons.my_location : Icons.location_searching,
+    ),
+    onPressed: toggleUserLocation,
+  ),
+)
+```
+
+`setUserTracking` is fire-and-forget: it emits the command and updates
+`isFollowingUser`. A repeated `enabled: true` re-centers the camera, which is
+handy for a "recenter" affordance on an already-active button.
+
+On denial, show your own message. For `isPermanentlyDenied`, offer
+`openAppSettings()` from `permission_handler` so the user can unblock the app.
+
+### Low-level API
+
+Emit the command on the `Stream<MapCommand>` your screen passes to `MapView`:
+
+```dart
+commandSink.add(TrackUserLocation(enabled: true));
+```
+
+### Behavior and caveats
+
+- Enabling turns on `MyLocationTrackingMode.tracking` and animates to the last
+  known fix immediately, zooming to at least 15; a closer zoom, plus live tilt
+  and bearing, are kept.
+- New fixes keep recentering the camera. Until the first fix arrives the map
+  stays where it is; enabling without a cached fix is not an error.
+- If the platform refuses (permission revoked, location services off), the
+  view logs and leaves the map usable. Treat `isFollowingUser` as the last
+  intent, not proof that the camera is currently moving.
+- On Android, permission granted after the map has loaded is picked up when
+  tracking starts, so a "grant, then follow" flow works without recreating the
+  map.
+- On iOS the map is created with `myLocationEnabled: true`, so MapKit may
+  present the system prompt when the map first loads. The app's request still
+  resolves, and the in-app control remains the source of truth for when
+  tracking starts.
+- Disposing the controller (or leaving the screen) tears down the native map,
+  which stops location updates; no extra teardown call is needed.
+
 ## Catalog authoring
 
 `AssetLayerCatalog(catalogPath: ..., bundle: ...)` reads one grouped JSON
@@ -198,10 +293,9 @@ tilt: ..., bearing: ...)`; the view translates it into
 when the parent swaps command streams, so navigating between screens keeps the
 controls working.
 
-To follow the device, emit `TrackUserLocation(enabled: true)`. The view turns
-on native location tracking, focuses the camera on the last known fix, and
-keeps recentering as new fixes arrive; `enabled: false` stops following. The
-host app must hold location permission first — the view never prompts.
+To follow the device, emit `TrackUserLocation`; the view focuses the camera
+and keeps recentering (see [Following the device location](#following-the-device-location)).
+The host app must hold location permission first — the view never prompts.
 
 ## Reuse contract
 
