@@ -61,6 +61,10 @@ class MapView extends StatefulWidget {
   /// Android, whose controller reports physical pixels; iOS reports points.
   final double tapTolerance;
 
+  /// Enables the native location component. The app still owns the permission
+  /// request and any controls.
+  final bool myLocationEnabled;
+
   const MapView({
     super.key,
     this.styleString = "https://demotiles.maplibre.org/style.json",
@@ -77,6 +81,7 @@ class MapView extends StatefulWidget {
     this.onMapLongPress,
     this.onLongPressResolved,
     this.tapTolerance = 10.0,
+    this.myLocationEnabled = true,
   });
 
   @override
@@ -275,7 +280,7 @@ class _MapViewState extends State<MapView> {
       onMapClick: _handleTap,
       onMapLongClick: _handleLongPress,
       trackCameraPosition: true,
-      myLocationEnabled: true,
+      myLocationEnabled: widget.myLocationEnabled,
       tiltGesturesEnabled: true,
       rotateGesturesEnabled: true,
       logoEnabled: false,

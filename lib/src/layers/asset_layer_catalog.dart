@@ -286,8 +286,19 @@ class AssetLayerCatalog implements LayerCatalog, ScreenCatalog {
     'textField',
     'textSize',
     'textColor',
+    'textAnchor',
+    'textOffset',
+    'textHaloColor',
+    'textHaloWidth',
+    'textFont',
+    'textAllowOverlap',
+    'textIgnorePlacement',
     'iconImage',
     'iconSize',
+    'iconOffset',
+    'iconAnchor',
+    'iconAllowOverlap',
+    'iconIgnorePlacement',
     'textOpacity',
     'iconOpacity',
     'iconAsset',
@@ -322,6 +333,7 @@ class AssetLayerCatalog implements LayerCatalog, ScreenCatalog {
     'maxzoom',
     'url',
     'data',
+    'asset',
   };
 
   static const _screenKeys = {
@@ -493,11 +505,38 @@ class AssetLayerCatalog implements LayerCatalog, ScreenCatalog {
       circleStrokeWidth: paintNum('circleStrokeWidth'),
       circleOpacity: paintNum('circleOpacity'),
       rasterOpacity: paintNum('rasterOpacity'),
-      textField: paintMap['textField'] as String?,
+      textField: _paintTextField(paintMap, layerId: str('id')),
       textSize: paintNum('textSize'),
       textColor: paintMap['textColor'] as String?,
+      textAnchor: paintMap['textAnchor'] as String?,
+      textOffset: _paintNumberList(paintMap, 'textOffset', layerId: str('id')),
+      textHaloColor: paintMap['textHaloColor'] as String?,
+      textHaloWidth: paintNum('textHaloWidth'),
+      textFont: _paintStringList(paintMap, 'textFont', layerId: str('id')),
+      textAllowOverlap: _paintBool(
+        paintMap,
+        'textAllowOverlap',
+        layerId: str('id'),
+      ),
+      textIgnorePlacement: _paintBool(
+        paintMap,
+        'textIgnorePlacement',
+        layerId: str('id'),
+      ),
       iconImage: paintMap['iconImage'] as String?,
       iconSize: paintNum('iconSize'),
+      iconOffset: _paintNumberList(paintMap, 'iconOffset', layerId: str('id')),
+      iconAnchor: paintMap['iconAnchor'] as String?,
+      iconAllowOverlap: _paintBool(
+        paintMap,
+        'iconAllowOverlap',
+        layerId: str('id'),
+      ),
+      iconIgnorePlacement: _paintBool(
+        paintMap,
+        'iconIgnorePlacement',
+        layerId: str('id'),
+      ),
       textOpacity: paintNum('textOpacity'),
       iconOpacity: paintNum('iconOpacity'),
       iconAsset: paintMap['iconAsset'] as String?,
@@ -555,6 +594,65 @@ class AssetLayerCatalog implements LayerCatalog, ScreenCatalog {
     );
   }
 
+  /// Parses `textField`, which accepts a literal string or a data-driven
+  /// style expression list such as `["get", "Vill_Name"]`.
+  static dynamic _paintTextField(
+    Map<String, dynamic> paintMap, {
+    required String layerId,
+  }) {
+    final value = paintMap['textField'];
+    if (value == null) return null;
+    if (value is String) return value;
+    if (value is List &&
+        value.isNotEmpty &&
+        value.first is String &&
+        (value.first as String).isNotEmpty) {
+      return List<dynamic>.unmodifiable(value);
+    }
+    throw FormatException(
+      'Layer "$layerId": "textField" must be a string or a style expression list',
+    );
+  }
+
+  static List<double>? _paintNumberList(
+    Map<String, dynamic> paintMap,
+    String key, {
+    required String layerId,
+  }) {
+    final value = paintMap[key];
+    if (value == null) return null;
+    if (value is List && value.every((item) => item is num)) {
+      return List<double>.unmodifiable(
+        value.map((item) => (item as num).toDouble()),
+      );
+    }
+    throw FormatException('Layer "$layerId": "$key" must be a list of numbers');
+  }
+
+  static List<String>? _paintStringList(
+    Map<String, dynamic> paintMap,
+    String key, {
+    required String layerId,
+  }) {
+    final value = paintMap[key];
+    if (value == null) return null;
+    if (value is List && value.every((item) => item is String)) {
+      return List<String>.unmodifiable(value.cast<String>());
+    }
+    throw FormatException('Layer "$layerId": "$key" must be a list of strings');
+  }
+
+  static bool? _paintBool(
+    Map<String, dynamic> paintMap,
+    String key, {
+    required String layerId,
+  }) {
+    final value = paintMap[key];
+    if (value == null) return null;
+    if (value is bool) return value;
+    throw FormatException('Layer "$layerId": "$key" must be a boolean');
+  }
+
   static dynamic _paintExpression(
     Map<String, dynamic> paintMap,
     String key, {
@@ -602,6 +700,7 @@ class AssetLayerCatalog implements LayerCatalog, ScreenCatalog {
         ),
         'vectorUrl' => VectorUrlSource(url: source['url'] as String),
         'geojson' => GeoJsonSource(data: source['data']),
+        'geojsonAsset' => GeoJsonAssetSource(asset: source['asset'] as String),
         final other => throw FormatException('Unknown source type "$other"'),
       };
     } catch (e) {

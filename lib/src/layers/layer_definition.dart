@@ -79,6 +79,16 @@ class GeoJsonSource extends LayerSource {
   List<Object?> get props => [data];
 }
 
+/// A GeoJSON document bundled in the app's Flutter assets.
+class GeoJsonAssetSource extends LayerSource {
+  const GeoJsonAssetSource({required this.asset});
+
+  final String asset;
+
+  @override
+  List<Object?> get props => [asset];
+}
+
 /// One map layer: where its data comes from, how it paints, when it loads.
 ///
 /// Catalog order is meaningful: layers are parsed and applied in array order,
@@ -118,8 +128,19 @@ class LayerDefinition extends Equatable {
     this.textField,
     this.textSize,
     this.textColor,
+    this.textAnchor,
+    this.textOffset,
+    this.textHaloColor,
+    this.textHaloWidth,
+    this.textFont,
+    this.textAllowOverlap,
+    this.textIgnorePlacement,
     this.iconImage,
     this.iconSize,
+    this.iconOffset,
+    this.iconAnchor,
+    this.iconAllowOverlap,
+    this.iconIgnorePlacement,
     this.textOpacity,
     this.iconOpacity,
     // Bundled asset loaded via `addImage` before the layer is added.
@@ -216,11 +237,22 @@ class LayerDefinition extends Equatable {
 
   final double? rasterOpacity;
 
-  final String? textField;
+  final dynamic textField;
   final double? textSize;
   final String? textColor;
+  final String? textAnchor;
+  final List<double>? textOffset;
+  final String? textHaloColor;
+  final double? textHaloWidth;
+  final List<String>? textFont;
+  final bool? textAllowOverlap;
+  final bool? textIgnorePlacement;
   final String? iconImage;
   final double? iconSize;
+  final List<double>? iconOffset;
+  final String? iconAnchor;
+  final bool? iconAllowOverlap;
+  final bool? iconIgnorePlacement;
   final double? textOpacity;
   final double? iconOpacity;
   final String? iconAsset;
@@ -346,8 +378,19 @@ class LayerDefinition extends Equatable {
       textField: textField,
       textSize: textSize ?? this.textSize,
       textColor: textColor ?? this.textColor,
+      textAnchor: textAnchor,
+      textOffset: textOffset,
+      textHaloColor: textHaloColor,
+      textHaloWidth: textHaloWidth,
+      textFont: textFont,
+      textAllowOverlap: textAllowOverlap,
+      textIgnorePlacement: textIgnorePlacement,
       iconImage: iconImage,
       iconSize: iconSize ?? this.iconSize,
+      iconOffset: iconOffset,
+      iconAnchor: iconAnchor,
+      iconAllowOverlap: iconAllowOverlap,
+      iconIgnorePlacement: iconIgnorePlacement,
       iconAsset: iconAsset,
       textOpacity: textOpacity ?? this.textOpacity,
       iconOpacity: iconOpacity ?? this.iconOpacity,

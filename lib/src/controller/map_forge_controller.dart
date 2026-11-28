@@ -352,6 +352,46 @@ class MapForgeController extends ChangeNotifier {
     _notify();
   }
 
+  /// Adds or heals one app-created layer (source + layer) and registers it
+  /// for tap resolution. Safe to call again with updated paint.
+  Future<void> ensureRuntimeLayer(
+    LayerDefinition def, {
+    bool visible = true,
+  }) async {
+    final native = _native;
+    if (native == null) return;
+    await _service.ensureLayer(native, def);
+    await _service.setVisible(native, def.id, visible);
+    _service.registerRuntimeLayers([def]);
+    _notify();
+  }
+
+  /// Sets the visibility of a runtime layer that [ensureRuntimeLayer] added.
+  Future<void> setRuntimeLayerVisible(String layerId, bool visible) async {
+    final native = _native;
+    if (native == null) return;
+    await _service.setVisible(native, layerId, visible);
+  }
+
+  /// Replaces the paint of a runtime layer that [ensureRuntimeLayer] added.
+  Future<void> updateRuntimeLayer(LayerDefinition definition) async {
+    final native = _native;
+    if (native == null) return;
+    await _service.updateLayer(native, definition, definition, visible: true);
+    _service.registerRuntimeLayers([definition]);
+    _notify();
+  }
+
+  /// Replaces the data of an existing GeoJSON source in place.
+  Future<void> updateSourceData(
+    String sourceId,
+    Map<String, dynamic> data,
+  ) async {
+    final native = _native;
+    if (native == null) return;
+    await _service.updateSourceData(native, sourceId, data);
+  }
+
   void clearRuntimeLayers() {
     _service.clearRuntimeLayers();
     _notify();

@@ -29,7 +29,9 @@ class MapForgeView extends StatefulWidget {
     this.onLongPress,
     this.overlay,
     this.onMapInitialized,
+    this.onMapReady,
     this.tapTolerance = 10.0,
+    this.myLocationEnabled = true,
   });
 
   /// Per-screen controller. Not disposed by this widget.
@@ -52,7 +54,13 @@ class MapForgeView extends StatefulWidget {
   /// Raw controller hook for advanced screens that need the native object.
   final OnMapInitialized? onMapInitialized;
 
+  /// Called after the style loaded and the controller attached its catalog
+  /// layers. Use it to add runtime layers.
+  final OnMapInitialized? onMapReady;
+
   final double tapTolerance;
+
+  final bool myLocationEnabled;
 
   @override
   State<MapForgeView> createState() => _MapForgeViewState();
@@ -113,11 +121,14 @@ class _MapForgeViewState extends State<MapForgeView> {
           maxZoom: controller.maxZoom,
           layerService: controller.layerService,
           onMapInitialized: widget.onMapInitialized,
-          onMapReady: (native) => controller.attach(native),
+          onMapReady: (native) => controller.attach(native).then((_) {
+            if (mounted) widget.onMapReady?.call(native);
+          }),
           onMapViewState: controller.cameraChanged,
           onTapResolved: widget.onTap,
           onLongPressResolved: widget.onLongPress,
           tapTolerance: widget.tapTolerance,
+          myLocationEnabled: widget.myLocationEnabled,
         ),
         if (overlay != null)
           Positioned.fill(

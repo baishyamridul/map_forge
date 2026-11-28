@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
@@ -89,6 +91,16 @@ class MapLayerService {
     bool visible,
   ) {
     return _serialize(() => controller.setLayerVisibility(layerId, visible));
+  }
+
+  /// Replaces the data of an existing GeoJSON source without removing its
+  /// layers, so runtime overlays (offices, marker, area) update in place.
+  Future<void> updateSourceData(
+    MapLibreMapController controller,
+    String sourceId,
+    Map<String, dynamic> data,
+  ) {
+    return _serialize(() => controller.setGeoJsonSource(sourceId, data));
   }
 
   /// Registers layer definitions the owning app creates at runtime (e.g.
@@ -222,7 +234,10 @@ class MapLayerService {
       if (source != null) {
         final sources = await controller.getSourceIds();
         if (!sources.contains(def.sourceId)) {
-          await controller.addSource(def.sourceId, _sourceProperties(source));
+          await controller.addSource(
+            def.sourceId,
+            await _sourceProperties(source),
+          );
         }
       }
       await _ensureImages(controller, def);
@@ -259,7 +274,10 @@ class MapLayerService {
         } catch (e) {
           _logger.info('Source ${def.sourceId} already removed: $e');
         }
-        await controller.addSource(def.sourceId, _sourceProperties(source));
+        await controller.addSource(
+          def.sourceId,
+          await _sourceProperties(source),
+        );
       }
       for (final sibling in siblings) {
         if (!present.contains(sibling.id)) continue;
@@ -351,7 +369,10 @@ class MapLayerService {
       final sources = await controller.getSourceIds();
       if (!sources.contains(def.sourceId)) {
         try {
-          await controller.addSource(def.sourceId, _sourceProperties(source));
+          await controller.addSource(
+            def.sourceId,
+            await _sourceProperties(source),
+          );
         } catch (e) {
           if (!_isAlreadyExists(e)) rethrow;
           _logger.info('Source ${def.sourceId} already exists');
@@ -522,12 +543,21 @@ class MapLayerService {
         iconImage: def.iconImage,
         iconSize: def.iconSize ?? 1.0,
         iconOpacity: def.iconOpacity ?? 1.0,
+        iconOffset: def.iconOffset,
+        iconAnchor: def.iconAnchor,
+        iconAllowOverlap: def.iconAllowOverlap,
+        iconIgnorePlacement: def.iconIgnorePlacement,
         textField: def.textField,
         textSize: def.textSize ?? 12.0,
         textColor: def.textColor ?? '#000000',
         textOpacity: def.textOpacity ?? 1.0,
-        textAllowOverlap: true,
-        textIgnorePlacement: true,
+        textHaloColor: def.textHaloColor,
+        textHaloWidth: def.textHaloWidth,
+        textAnchor: def.textAnchor,
+        textOffset: def.textOffset,
+        textAllowOverlap: def.textAllowOverlap ?? true,
+        textIgnorePlacement: def.textIgnorePlacement ?? true,
+        textFont: def.textFont,
       );
 
   FillLayerProperties _fillProperties(LayerDefinition def) =>
@@ -594,7 +624,7 @@ class MapLayerService {
 
   /// Converts a catalog [LayerSource] into the plugin's typed source
   /// properties. `background` layers never reach here (see [needsSource]).
-  SourceProperties _sourceProperties(LayerSource source) {
+  Future<SourceProperties> _sourceProperties(LayerSource source) async {
     return switch (source) {
       RasterTilesSource() => RasterSourceProperties(
         tiles: source.tiles,
@@ -611,6 +641,9 @@ class MapLayerService {
       ),
       VectorUrlSource() => VectorSourceProperties(url: source.url),
       GeoJsonSource() => GeojsonSourceProperties(data: source.data),
+      GeoJsonAssetSource() => GeojsonSourceProperties(
+        data: jsonDecode(await rootBundle.loadString(source.asset)),
+      ),
     };
   }
 
