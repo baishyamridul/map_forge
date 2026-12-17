@@ -139,6 +139,9 @@ class LayerDefinition extends Equatable {
     this.iconSize,
     this.iconOffset,
     this.iconAnchor,
+    this.iconRotate,
+    this.iconRotationAlignment,
+    this.iconPitchAlignment,
     this.iconAllowOverlap,
     this.iconIgnorePlacement,
     this.textOpacity,
@@ -251,6 +254,16 @@ class LayerDefinition extends Equatable {
   final double? iconSize;
   final List<double>? iconOffset;
   final String? iconAnchor;
+
+  /// Clockwise icon rotation in degrees. Number or data-driven expression.
+  final dynamic iconRotate;
+
+  /// Icon rotation alignment (`map`, `viewport`, `auto`). String or expression.
+  final dynamic iconRotationAlignment;
+
+  /// Icon pitch alignment (`map`, `viewport`, `auto`). String or expression.
+  final dynamic iconPitchAlignment;
+
   final bool? iconAllowOverlap;
   final bool? iconIgnorePlacement;
   final double? textOpacity;
@@ -339,6 +352,9 @@ class LayerDefinition extends Equatable {
     double? textOpacity,
     double? iconSize,
     double? iconOpacity,
+    dynamic iconRotate,
+    dynamic iconRotationAlignment,
+    dynamic iconPitchAlignment,
     // Fill paint.
     dynamic fillColor,
     double? fillOpacity,
@@ -389,6 +405,10 @@ class LayerDefinition extends Equatable {
       iconSize: iconSize ?? this.iconSize,
       iconOffset: iconOffset,
       iconAnchor: iconAnchor,
+      iconRotate: iconRotate ?? this.iconRotate,
+      iconRotationAlignment:
+          iconRotationAlignment ?? this.iconRotationAlignment,
+      iconPitchAlignment: iconPitchAlignment ?? this.iconPitchAlignment,
       iconAllowOverlap: iconAllowOverlap,
       iconIgnorePlacement: iconIgnorePlacement,
       iconAsset: iconAsset,

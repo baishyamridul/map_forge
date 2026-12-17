@@ -65,6 +65,9 @@ class MapView extends StatefulWidget {
   /// request and any controls.
   final bool myLocationEnabled;
 
+  /// Shows the native compass while the map is rotated.
+  final bool compassEnabled;
+
   const MapView({
     super.key,
     this.styleString = "https://demotiles.maplibre.org/style.json",
@@ -82,6 +85,7 @@ class MapView extends StatefulWidget {
     this.onLongPressResolved,
     this.tapTolerance = 10.0,
     this.myLocationEnabled = true,
+    this.compassEnabled = true,
   });
 
   @override
@@ -281,6 +285,7 @@ class _MapViewState extends State<MapView> {
       onMapLongClick: _handleLongPress,
       trackCameraPosition: true,
       myLocationEnabled: widget.myLocationEnabled,
+      compassEnabled: widget.compassEnabled,
       tiltGesturesEnabled: true,
       rotateGesturesEnabled: true,
       logoEnabled: false,

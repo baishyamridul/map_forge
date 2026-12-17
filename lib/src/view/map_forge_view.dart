@@ -32,6 +32,7 @@ class MapForgeView extends StatefulWidget {
     this.onMapReady,
     this.tapTolerance = 10.0,
     this.myLocationEnabled = true,
+    this.compassEnabled = true,
   });
 
   /// Per-screen controller. Not disposed by this widget.
@@ -61,6 +62,9 @@ class MapForgeView extends StatefulWidget {
   final double tapTolerance;
 
   final bool myLocationEnabled;
+
+  /// Shows the native compass while the map is rotated.
+  final bool compassEnabled;
 
   @override
   State<MapForgeView> createState() => _MapForgeViewState();
@@ -129,6 +133,7 @@ class _MapForgeViewState extends State<MapForgeView> {
           onLongPressResolved: widget.onLongPress,
           tapTolerance: widget.tapTolerance,
           myLocationEnabled: widget.myLocationEnabled,
+          compassEnabled: widget.compassEnabled,
         ),
         if (overlay != null)
           Positioned.fill(
